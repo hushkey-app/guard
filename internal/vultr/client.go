@@ -21,6 +21,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -103,17 +104,31 @@ func (c *Client) vultr(ctx context.Context, apiKey, method, address string, out 
 // the endpoint layer can ask the question once for every provider.
 var ErrNotFound = cloud.ErrNotFound
 
+// Page sizes. Vultr pages everything the same way but not to the same size:
+// the compute lists take up to 500, while everything under /v2/registry is
+// Harbor underneath and refuses more than 100 with a 400 — which reads on the
+// page as a registry that cannot be opened at all.
+const (
+	pageSize         = 300
+	registryPageSize = 100
+)
+
 // paged walks a cursor-paginated list endpoint, calling each page's decoder.
 // Vultr pages everything the same way, and a caller that forgets the cursor
 // silently shows the first fifty of somebody's machines.
 func (c *Client) paged(ctx context.Context, apiKey, path string, page func([]byte) (string, error)) error {
+	return c.pagedBy(ctx, apiKey, path, pageSize, page)
+}
+
+// pagedBy is paged with the page size said, for the endpoints that cap it.
+func (c *Client) pagedBy(ctx context.Context, apiKey, path string, size int, page func([]byte) (string, error)) error {
 	cursor := ""
 	for {
 		address := c.base + path
 		if strings.Contains(path, "?") {
-			address += "&per_page=300"
+			address += "&per_page=" + strconv.Itoa(size)
 		} else {
-			address += "?per_page=300"
+			address += "?per_page=" + strconv.Itoa(size)
 		}
 		if cursor != "" {
 			address += "&cursor=" + url.QueryEscape(cursor)
