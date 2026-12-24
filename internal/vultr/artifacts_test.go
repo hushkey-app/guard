@@ -56,7 +56,7 @@ func shelf(t *testing.T) (*Client, *[]string) {
 		asked = append(asked, "DELETE "+r.PathValue("digest"))
 		w.WriteHeader(http.StatusAccepted)
 	})
-	server = httptest.NewServer(mux)
+	server = httptest.NewServer(capsRegistryPages(mux))
 	t.Cleanup(server.Close)
 	return NewFor(server.URL, server.Client()), &asked
 }

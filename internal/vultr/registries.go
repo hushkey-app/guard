@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -106,7 +107,7 @@ func (c *Client) Registries(ctx context.Context, apiKey string) ([]Registry, err
 	var out []Registry
 	cursor := ""
 	for {
-		address := c.base + "/v2/registries?per_page=300"
+		address := c.base + "/v2/registries?per_page=" + strconv.Itoa(registryPageSize)
 		if cursor != "" {
 			address += "&cursor=" + url.QueryEscape(cursor)
 		}
@@ -247,7 +248,7 @@ func (c *Client) Repositories(ctx context.Context, apiKey, registryID string) ([
 	var out []Repository
 	cursor := ""
 	for {
-		address := c.base + "/v2/registry/" + url.PathEscape(registryID) + "/repositories?per_page=300"
+		address := c.base + "/v2/registry/" + url.PathEscape(registryID) + "/repositories?per_page=" + strconv.Itoa(registryPageSize)
 		if cursor != "" {
 			address += "&cursor=" + url.QueryEscape(cursor)
 		}

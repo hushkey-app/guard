@@ -28,7 +28,7 @@ import (
 func (c *Client) Artifacts(ctx context.Context, apiKey, registryID, image string) ([]cloud.Artifact, error) {
 	var out []cloud.Artifact
 	path := "/v2/registry/" + url.PathEscape(registryID) + "/repository/" + url.PathEscape(image) + "/artifacts"
-	err := c.paged(ctx, apiKey, path, func(raw []byte) (string, error) {
+	err := c.pagedBy(ctx, apiKey, path, registryPageSize, func(raw []byte) (string, error) {
 		var page struct {
 			Artifacts []struct {
 				Digest string `json:"digest"`

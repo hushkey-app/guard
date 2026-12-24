@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/hushkey-app/guard/internal/cloud"
@@ -122,9 +124,24 @@ func fake(t *testing.T) (*httptest.Server, *Client, map[string]int) {
 		w.WriteHeader(http.StatusAccepted)
 	})
 
-	server = httptest.NewServer(mux)
+	server = httptest.NewServer(capsRegistryPages(mux))
 	t.Cleanup(server.Close)
 	return server, NewFor(server.URL, server.Client()), calls
+}
+
+// capsRegistryPages answers the way Vultr does when a registry list is asked
+// for more than a hundred at a time: a 400, and the whole page fails to open.
+func capsRegistryPages(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v2/registr") {
+			if size, err := strconv.Atoi(r.URL.Query().Get("per_page")); err == nil && size > 100 {
+				w.WriteHeader(http.StatusBadRequest)
+				w.Write([]byte(`{"error":"only 100 objects are allowed to be returned per page","status":400}`))
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func TestRegistriesAndRepositories(t *testing.T) {
