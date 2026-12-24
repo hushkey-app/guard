@@ -4,6 +4,9 @@
 // checks; machine names are loaded only when a check is actually attached or
 // the editor is open, so unattached services never grow cluster furniture.
 import { adminHeaders, el, number, qs, qsa, relativeTime, request, text } from "./core.js";
+import { ask } from "./cluster.js";
+import { openSheet } from "./sheet.js";
+import { closeWizard, openWizard, submitLabel, wizard } from "./wizard.js";
 
 const colours = {
   up: "var(--success)",
@@ -170,11 +173,9 @@ function prepareNew() {
   if (!form) return;
   form.reset();
   form.dataset.checkId = "";
-  formField("interval").value = "3";
-  formField("enabled").checked = true;
   qs("[data-check-dialog-title]").textContent = "Add a health check";
-  qs("[data-check-submit]", form).textContent = "Add check";
-  qs("[data-check-form-status]", form).textContent = "";
+  openWizard("check");
+  submitLabel("check", "Add check");
   fillMachineSelect(0);
 }
 
@@ -189,9 +190,9 @@ async function openEditor(check) {
   formField("enabled").checked = !!check.enabled;
   fillMachineSelect(check.node_id || 0);
   qs("[data-check-dialog-title]").textContent = `Edit ${check.name}`;
-  qs("[data-check-submit]", form).textContent = "Save changes";
-  qs("[data-check-form-status]", form).textContent = "";
-  document.getElementById("check-dialog").checked = true;
+  // Every answer is already there, so every step is open.
+  openWizard("check", { free: true });
+  submitLabel("check", "Save changes");
 }
 
 function bodyFromForm(form) {
@@ -207,25 +208,16 @@ function bodyFromForm(form) {
   };
 }
 
-async function saveCheck(form) {
-  const status = qs("[data-check-form-status]", form);
-  const submit = qs("[data-check-submit]", form);
-  const id = Number(form.dataset.checkId) || 0;
-  status.textContent = "Saving…";
-  submit.disabled = true;
-  try {
-    const body = bodyFromForm(form);
+wizard("check", {
+  async submit(form) {
+    const id = Number(form.dataset.checkId) || 0;
     await request(id ? `/api/checks/${id}` : "/api/checks", {
-      method: id ? "PUT" : "POST", headers: adminHeaders(), body: JSON.stringify(body),
+      method: id ? "PUT" : "POST", headers: adminHeaders(), body: JSON.stringify(bodyFromForm(form)),
     });
-    document.getElementById("check-dialog").checked = false;
+    closeWizard("check");
     await refreshHealthChecks(true);
-  } catch (failure) {
-    status.textContent = failure.message;
-  } finally {
-    submit.disabled = false;
-  }
-}
+  },
+});
 
 async function runCheck(card) {
   const note = qs("[data-check-note]", card);
@@ -238,7 +230,12 @@ async function runCheck(card) {
 
 async function deleteCheck(card) {
   const check = checks.find((item) => String(item.id) === card.dataset.checkId);
-  if (!confirm(`Delete ${check?.name || "this check"} and its history?`)) return;
+  const yes = await ask({
+    title: `Delete ${check?.name || "this check"}?`,
+    body: "Its history and every incident recorded on it go too. Guard stops asking straight away.",
+    confirm: "Delete check",
+  });
+  if (!yes) return;
   await request(`/api/checks/${card.dataset.checkId}`, { method: "DELETE", headers: adminHeaders() });
   await refreshHealthChecks(true);
 }
@@ -401,9 +398,9 @@ function incidentDaySection(day, label, incidents, available) {
 	const remaining = Math.max(0, available - assigned);
 	title.append(
 		el("h3", "text-sm font-semibold", label),
-		el("p", "text-[.65rem] text-muted-foreground", `${day} · ${available} min available · `),
+		el("p", "text-xs text-muted-foreground", `${day} · ${available} min available · `),
 	);
-	const remainingText = el("span", "text-[.65rem] text-muted-foreground", `${remaining} remaining`);
+	const remainingText = el("span", "text-xs text-muted-foreground", `${remaining} remaining`);
 	remainingText.dataset.incidentRemaining = "";
 	title.lastElementChild.append(remainingText);
 	const add = el("button", "cn-button cn-button-variant-ghost cn-button-size-icon-xs", "+");
@@ -462,9 +459,8 @@ async function loadIncidentList() {
 
 async function openIncidents(check) {
 	incidentCheck = check;
-	document.getElementById("check-dialog").checked = false;
 	qs("[data-incident-dialog-title]").textContent = `${check.name} incidents`;
-	document.getElementById("health-incident-dialog").checked = true;
+	openSheet("incidents");
 	await loadIncidentList();
 }
 
@@ -583,18 +579,13 @@ document.addEventListener("click", (event) => {
 		return;
 	}
   if (event.target.closest?.('[data-check-open="new"]')) {
-		document.getElementById("health-incident-dialog").checked = false;
     prepareNew();
-    document.getElementById("check-dialog").checked = true;
     loadMachines().then(() => fillMachineSelect(0));
   }
   const card = event.target.closest?.("[data-check-row]");
   if (!card) return;
   const check = checks.find((item) => String(item.id) === card.dataset.checkId);
-	if (event.target.closest("[data-check-edit]") && check) {
-		document.getElementById("health-incident-dialog").checked = false;
-		openEditor(check);
-	}
+	if (event.target.closest("[data-check-edit]") && check) openEditor(check);
 	if (event.target.closest("[data-check-incidents]") && check) openIncidents(check);
   if (event.target.closest("[data-check-run]")) runCheck(card);
   if (event.target.closest("[data-check-delete]")) deleteCheck(card).catch((failure) => { qs("[data-check-note]", card).textContent = failure.message; });
@@ -613,9 +604,6 @@ document.addEventListener("change", (event) => {
 		event.target.classList.remove("border-destructive", "ring-2", "ring-destructive");
 		validateIncidentDay(event.target.closest("[data-available-minutes]"));
 	}
-  if (event.target?.id !== "check-dialog" || !event.target.checked) return;
-  const selected = Number(qs("[data-check-form]")?.dataset.checkId) || 0;
-  loadMachines().then(() => fillMachineSelect(checks.find((check) => check.id === selected)?.node_id || 0));
 });
 
 document.addEventListener("input", (event) => {

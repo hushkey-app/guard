@@ -1,0 +1,382 @@
+package components
+
+import (
+	"github.com/axadrn/shadcn-templ/v2/components/button"
+	"github.com/hushkey-app/guard/client/ui"
+	"strconv"
+)
+
+// The one overlay guard has, and the wizard that lives in it.
+//
+// There used to be thirteen: six native dialogs and seven checkbox-driven
+// panels, each with its own width, its own backdrop and its own idea of where
+// the buttons go. They are all the same act — answer something about the page
+// behind — so they are all this: a <dialog data-sheet> docked to the right edge,
+// a head, a body that scrolls and a foot that does not.
+//
+// A native <dialog> rather than the checkbox: the focus trap, Escape, the inert
+// page and the top layer come from the browser, and none of the four can be
+// built out of a sibling selector. client/public/sheet.js is the little that is
+// left — opening one by name, and a press on the backdrop.
+
+// SheetProps names a sheet and says what it is for.
+type SheetProps struct {
+	// Name is what opens it: a SheetOpen, or openSheet(name) from a module.
+	Name string
+	// Title is the verb and its object. Description is one sentence, or nothing.
+	Title, Description string
+	// Wide is for a sheet holding a table or an editor rather than a form.
+	Wide bool
+	// Full is for a table with a column per environment: as wide as it needs, up
+	// to the window.
+	Full bool
+	// Keep is for something that cannot be shown twice. A press beside it and
+	// Escape both leave it open; its own buttons are the way out.
+	Keep bool
+	// Short is a question with one answer: on a phone it is as tall as it needs
+	// to be instead of filling the screen.
+	Short bool
+	// Attributes are the hooks a page module finds the sheet by.
+	Attributes templ.Attributes
+	// TitleAttributes sit on the heading, for a sheet a module retitles.
+	TitleAttributes templ.Attributes
+	// DescriptionAttributes likewise.
+	DescriptionAttributes templ.Attributes
+}
+
+// Sheet is the dialog and its head. The children are a SheetBody and, when there
+// is something to press, a SheetFoot — inside one <form> when they post.
+templ Sheet(props SheetProps) {
+	<dialog
+		data-sheet={ props.Name }
+		aria-labelledby={ props.Name + "-title" }
+		data-wide?={ props.Wide }
+		data-full?={ props.Full }
+		data-short?={ props.Short }
+		data-keep?={ props.Keep }
+		{ props.Attributes... }
+	>
+		@sheetHead(props)
+		{ children... }
+	</dialog>
+}
+
+templ sheetHead(props SheetProps) {
+	<header class="flex shrink-0 items-start gap-3 px-4 pt-5 pb-4 sm:px-6 sm:pt-6">
+		<div class="min-w-0 flex-1">
+			<h2 id={ props.Name + "-title" } class="text-[1.375rem] leading-7 font-bold tracking-tight wrap-anywhere" { props.TitleAttributes... }>{ props.Title }</h2>
+			<p class="mt-1.5 text-sm text-muted-foreground wrap-anywhere empty:hidden" { props.DescriptionAttributes... }>{ props.Description }</p>
+		</div>
+		@button.Button(button.Props{
+			Type:       button.TypeButton,
+			Variant:    button.VariantGhost,
+			Size:       button.SizeIconSm,
+			Class:      "-mt-1 -mr-1 shrink-0 text-muted-foreground",
+			Attributes: templ.Attributes{"data-sheet-close": true, "aria-label": "Close"},
+		}) {
+			@ui.Icon("close", "size-5")
+		}
+	</header>
+}
+
+// SheetBody is the part that scrolls.
+templ SheetBody(class string) {
+	<div data-sheet-body class={ "px-4 pt-1 pb-6 sm:px-6", class }>
+		{ children... }
+	</div>
+}
+
+// SheetFoot is the bar along the bottom edge: a hairline, then the way out and
+// the act. It stays on screen however long the sheet is, because a form whose
+// Save has to be scrolled to is a form people think did not save.
+templ SheetFoot() {
+	<div data-sheet-foot class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-rule px-4 py-3 sm:min-h-16 sm:px-6">
+		{ children... }
+	</div>
+}
+
+// SheetOpen is a button that opens a sheet by name.
+templ SheetOpen(name string, props button.Props) {
+	{{ props.Type = button.TypeButton }}
+	{{ props.Attributes = withAttribute(props.Attributes, "data-sheet-open", name) }}
+	@button.Button(props) {
+		{ children... }
+	}
+}
+
+// SheetCancel is the way out in a foot.
+templ SheetCancel(label string) {
+	@button.Button(button.Props{
+		Type:       button.TypeButton,
+		Variant:    button.VariantGhost,
+		Attributes: templ.Attributes{"data-sheet-close": true},
+	}) {
+		{ label }
+	}
+}
+
+// withAttribute copies before it writes, so two buttons given one map do not end
+// up opening the same sheet.
+func withAttribute(attributes templ.Attributes, name string, value any) templ.Attributes {
+	out := templ.Attributes{name: value}
+	for key, existing := range attributes {
+		out[key] = existing
+	}
+	return out
+}
+
+// WizardStep is one question. Label is its name in the row across the top — one
+// or two words — and Lede the sentence the sheet's head carries while it is the
+// one being asked.
+type WizardStep struct {
+	Label, Lede string
+}
+
+// WizardProps is a sheet that asks its questions one at a time.
+type WizardProps struct {
+	SheetProps
+	Steps []WizardStep
+	// Submit is the last step's button: the act, named. A module usually rewrites
+	// it once it knows the numbers — "Deploy 1.4.2 to 3 machines" — because a
+	// button that says exactly what it does is what makes a second "are you sure"
+	// unnecessary.
+	Submit string
+	// FormAttributes are the hooks the submit is found by.
+	FormAttributes templ.Attributes
+}
+
+// Wizard is a form in steps, in a sheet.
+//
+// Split by meaning, never by length: a step is a question somebody can answer
+// before they have seen the next one. The rules it keeps, all of them in
+// client/public/wizard.js:
+//
+//   - Every panel stays in the document, so what was typed survives going back
+//     and the submit reads the form it always did.
+//   - Continue checks this step and says what is missing beside the field. A
+//     problem is found where it was made rather than at the end.
+//   - A finished step can be gone back to by pressing its name; one not reached
+//     yet cannot be jumped to. Editing something that already exists opens all of
+//     them, because every answer is already there.
+//   - The last step is the only one that acts, and it says what it will do first.
+templ Wizard(props WizardProps) {
+	<dialog
+		data-sheet={ props.Name }
+		aria-labelledby={ props.Name + "-title" }
+		data-wide?={ props.Wide }
+		data-short?={ props.Short }
+		{ props.Attributes... }
+	>
+		<form data-wizard={ props.Name } data-step="0" novalidate autocomplete="off" { props.FormAttributes... }>
+			@sheetHead(SheetProps{
+				Name:                  props.Name,
+				Title:                 props.Title,
+				Description:           ledeOf(props),
+				TitleAttributes:       props.TitleAttributes,
+				DescriptionAttributes: templ.Attributes{"data-wizard-lede": true},
+			})
+			<!-- One question needs no map of the questions. -->
+			if len(props.Steps) > 1 {
+				<ol class="flex shrink-0 gap-2 px-4 pb-4 sm:px-6">
+					for i, step := range props.Steps {
+						<li class="min-w-0 flex-1">
+							<button
+								type="button"
+								data-wizard-goto={ strconv.Itoa(i) }
+								data-lede={ step.Lede }
+								if i == 0 {
+									aria-current="step"
+								}
+								disabled?={ i > 0 }
+								class="group/step flex w-full flex-col gap-2 rounded-sm text-left text-[.8125rem] leading-[1.125rem] text-faint-foreground outline-offset-4
+								enabled:cursor-pointer enabled:text-foreground enabled:hover:text-nav-current-foreground
+								aria-[current=step]:font-semibold aria-[current=step]:text-foreground"
+							>
+								<span aria-hidden="true" class="block h-1 w-full rounded-full bg-line-idle transition-colors duration-200 group-aria-[current=step]/step:bg-line group-data-done/step:bg-line"></span>
+								<span class="flex min-w-0 items-center gap-1">
+									@ui.Icon("check", "hidden size-4 shrink-0 text-primary group-data-done/step:block")
+									<!-- Four names do not fit across a phone, so there only the
+								     one being answered is written and the bars say the rest. -->
+									<span class="truncate max-sm:sr-only max-sm:group-aria-[current=step]/step:not-sr-only">{ step.Label }</span>
+								</span>
+							</button>
+						</li>
+					}
+				</ol>
+			}
+			<div data-sheet-body class="px-4 pt-1 pb-6 sm:px-6">
+				{ children... }
+			</div>
+			<p data-wizard-error role="alert" hidden class="mx-4 my-3 shrink-0 rounded-lg bg-destructive-bg px-4 py-3 text-sm text-destructive-ink wrap-anywhere sm:mx-6"></p>
+			@SheetFoot() {
+				@button.Button(button.Props{
+					Type:       button.TypeButton,
+					Variant:    button.VariantGhost,
+					Class:      "mr-auto max-sm:hidden",
+					Attributes: templ.Attributes{"data-sheet-close": true},
+				}) {
+					Cancel
+				}
+				@button.Button(button.Props{
+					Type:       button.TypeButton,
+					Variant:    button.VariantOutline,
+					Attributes: templ.Attributes{"data-wizard-back": true, "hidden": true},
+				}) {
+					Back
+				}
+				@button.Button(button.Props{
+					Type:       button.TypeButton,
+					Class:      "max-sm:flex-1",
+					Attributes: templ.Attributes{"data-wizard-next": true},
+				}) {
+					Continue
+				}
+				@button.Button(button.Props{
+					Type:       button.TypeSubmit,
+					Class:      "min-w-0 max-sm:flex-1",
+					Attributes: templ.Attributes{"data-wizard-submit": true, "hidden": true},
+				}) {
+					<span data-wizard-submit-label class="truncate">{ props.Submit }</span>
+				}
+			}
+		</form>
+	</dialog>
+}
+
+// WizardPanel is one step's fields, in the order of the Steps.
+templ WizardPanel(index int, class string) {
+	<section data-wizard-panel={ strconv.Itoa(index) } tabindex="-1" hidden?={ index > 0 } class={ "outline-none", class }>
+		{ children... }
+	</section>
+}
+
+func ledeOf(props WizardProps) string {
+	if len(props.Steps) == 0 {
+		return props.Description
+	}
+	return props.Steps[0].Lede
+}
+
+// AskSheet is a question with one line for an answer: askText() in
+// client/public/wizard.js fills it in and hands back what was typed. It is what
+// stands where window.prompt() did, which draws the browser's own box in the
+// middle of the screen, says nothing about what the answer is for, and cannot
+// say what was wrong with it.
+//
+// ConfirmDialog renders it, so every page that can ask "are you sure" can also
+// ask "called what".
+templ AskSheet() {
+	@Wizard(WizardProps{
+		SheetProps: SheetProps{Name: "ask", Short: true, TitleAttributes: templ.Attributes{"data-ask-title": true}},
+		Submit:     "Save",
+	}) {
+		@WizardPanel(0, "") {
+			<div data-field class="flex min-w-0 flex-col gap-1.5">
+				<label for="ask-value" data-ask-label class="text-sm font-semibold"></label>
+				<input id="ask-value" data-ask-value required data-wizard-focus autocomplete="off" spellcheck="false" maxlength="255" class="cn-input w-full border"/>
+				<p data-field-error id="ask-value-error" hidden class="text-[.8125rem] leading-[1.125rem] text-destructive"></p>
+				<p data-ask-hint class="text-[.8125rem] leading-[1.125rem] text-muted-foreground empty:hidden"></p>
+			</div>
+		}
+	}
+}
+
+// TickProps is one thing that is on or off, with the sentence that says what on
+// means.
+type TickProps struct {
+	Title, Line string
+	Checked     bool
+	Attributes  templ.Attributes
+}
+
+// Tick is a checkbox and its sentence.
+templ Tick(props TickProps) {
+	<label class="flex cursor-pointer items-start gap-3 text-sm">
+		<input type="checkbox" checked?={ props.Checked } class="mt-0.5 size-4 shrink-0 accent-primary" { props.Attributes... }/>
+		<span class="min-w-0">
+			<span class="font-semibold">{ props.Title }</span>
+			if props.Line != "" {
+				<span class="block text-[.8125rem] leading-[1.1875rem] text-muted-foreground">{ props.Line }</span>
+			}
+		</span>
+	</label>
+}
+
+// ChoiceProps is one answer to a question worth a sentence each.
+type ChoiceProps struct {
+	Name, Value, Title, Line string
+	Checked                  bool
+	// Danger sets the line in the colour of a warning: the answer costs
+	// something the other one does not.
+	Danger     bool
+	Attributes templ.Attributes
+}
+
+// Choice is a bordered row with a radio in it, the whole row being the label.
+// For two to a handful of answers; a list of values is a select.
+templ Choice(props ChoiceProps) {
+	<label class="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-4 hover:bg-raised has-checked:border-primary has-checked:inset-ring-[0.5px] has-checked:inset-ring-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
+		<input type="radio" name={ props.Name } value={ props.Value } checked?={ props.Checked } class="mt-0.5 size-4 shrink-0 accent-primary" { props.Attributes... }/>
+		<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+			<span class="text-sm font-semibold">{ props.Title }</span>
+			<span class={ "text-[.8125rem] leading-[1.1875rem]", templ.KV("text-muted-foreground", !props.Danger), templ.KV("text-destructive", props.Danger) }>{ props.Line }</span>
+		</span>
+	</label>
+}
+
+// Labelled is a field: its name, the control, and the sentence under it.
+//
+// The error sits in the markup from the start and is filled by wizard.js, so a
+// refusal appears where the answer goes rather than at the foot of the form.
+templ Labelled(id, label, hint string) {
+	<div data-field class="flex min-w-0 flex-col gap-1.5">
+		<label for={ id } class="text-sm font-semibold">{ label }</label>
+		{ children... }
+		<p data-field-error id={ id + "-error" } hidden class="text-[.8125rem] leading-[1.125rem] text-destructive"></p>
+		if hint != "" {
+			<p class="text-[.8125rem] leading-[1.125rem] text-muted-foreground">{ hint }</p>
+		}
+	</div>
+}
+
+// NativeSelect is the platform's own <select>, wearing the shadcn surface.
+templ NativeSelect(id string, attributes templ.Attributes) {
+	<span class="relative flex items-center">
+		<select id={ id } class="cn-native-select w-full text-foreground [&_option]:bg-popover [&_option]:text-popover-foreground" { attributes... }>
+			{ children... }
+		</select>
+		@ui.Chevron()
+	</span>
+}
+
+// rowMenu is the three dots at the end of a cloned row. Its page calls
+// attachMenu(row, id) when it clones one — popovertarget needs an id, and a cloned
+// id is a duplicate — and sheet.js puts the menu beside its button.
+templ rowMenu(label string) {
+	@button.Button(button.Props{
+		Type:       button.TypeButton,
+		Variant:    button.VariantGhost,
+		Size:       button.SizeIconSm,
+		Class:      "shrink-0 text-muted-foreground",
+		Attributes: templ.Attributes{"data-menu-open": true, "aria-label": label, "title": label},
+	}) {
+		@ui.Icon("dots", "size-4")
+	}
+	<div data-menu popover class="min-w-44 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-xl">
+		{ children... }
+	</div>
+}
+
+templ menuItem(act, icon, label string, danger bool) {
+	<button
+		type="button"
+		data-act={ act }
+		class={
+			"flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
+			templ.KV("text-destructive", danger),
+		}
+	>
+		@ui.Icon(icon, "size-4 shrink-0")
+		<span data-label>{ label }</span>
+	</button>
+}

@@ -96,6 +96,10 @@ function patchRow(row, value) {
     node.value = value.value || "";
     node.dataset.dirty = "false";
   }
+  // The one setting not every admin may change says so where its help was, which
+  // is where somebody reads why the box will not take a letter.
+  node.disabled = Boolean(value.locked);
+  if (value.locked) qs("[data-config-help]", row).textContent = value.locked;
   // A row guard can mint gets the two buttons that used to be a card of their
   // own: Generate, and a Copy for pasting the result into a collector on another
   // box.

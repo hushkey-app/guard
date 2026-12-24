@@ -11,12 +11,17 @@ internal/ingest/track.js      the two kilobytes somebody else's page runs
 internal/telemetry/model.go   storage, retention, snapshots
 internal/telemetry/cluster.go the machines watched from outside, and their commands
 internal/telemetry/views.go   saved views: the query compiler and its CRUD
+internal/telemetry/findings.go what is worth a look: this window against the one before it, no model asked
+internal/telemetry/recipes.go  the panels New panel offers, filled in from what has arrived
+internal/assistant/           Ask and /v1/mcp: one set of tools, OpenAI's half, the agents' half
 internal/telemetry/analytics.go what a browser did: the rollup that outlives the raw feed
 internal/telemetry/backup.go  the configuration as one file: what travels, what never does
 internal/telemetry/deploy.go   the groups, the versioned templates, the runs, what is running
 internal/telemetry/provider.go the stored cloud accounts and their sealed keys
 internal/cloud/               the provider vocabulary: neutral types, the halves a provider may implement
-internal/vultr/               one Vultr account: registries, compute, object storage
+internal/vultr/               one Vultr account: registries, compute, private networks, object storage
+internal/fleet/               one reading of every cloud account's machines, for every page that shows them
+internal/changes/             a counter per area, so an open page knows what to read again
 internal/cloudflare/          one Cloudflare account: R2 buckets
 internal/s3/                  the object half: SigV4, list a prefix, sign a download
 internal/cluster/prober.go    the health polling — outbound HTTP
@@ -24,6 +29,7 @@ internal/cluster/stats.go     the host sampling — one fixed read-only command 
 internal/cluster/scheduler.go the stored commands that carry a schedule
 internal/cluster/watchdog.go  "no successful run in too long" — its own loop, its own delivery
 internal/cluster/monitors.go  the rules over what the cluster page measures
+internal/retention/           keeping a container registry under its plan: what may go, and removing it
 internal/deploy/              a versioned image onto the machines, one at a time, health-gated
 internal/envfile/             a machine's environment, put on the machine
 internal/notify/              one POST of JSON to a named destination — every watcher's way out
@@ -39,23 +45,39 @@ internal/hostinfo/            what the box guard runs on is: /proc, one statfs, 
 internal/vaultproxy/          /v1/secrets on guard's port, forwarded to the vault
 internal/config/config.go     every GUARD_* variable: the catalogue, stored, applied at startup
 internal/auth/               sign in with Google or Apple, and who is allowed in
+server/jobs/                  background jobs, one *.job.go each, on howl's queue
 client/pages/                 the dashboard — howl-go filesystem routes
 client/ui/ui.templ            shared page furniture (nav, stats, filter bar, pagination)
+client/ui/masthead.go         each page's name and its one sentence, for the top bar
 client/ui/components/         panel chrome, panel bodies, the view builder, the settings frame
-client/public/core.js         helpers shared by the three client modules
+client/ui/components/sheet.templ the one overlay: the sheet, the wizard, the question, the row menu
+client/ui/components/page_actions.templ the top bar's buttons, per route
+client/public/core.js         helpers shared by the client modules
+client/public/sheet.js        opens and closes the sheets, and the row menus
+client/public/wizard.js       a form that asks one thing at a time; askText for one question
 client/public/charts.js       the panel renderers, hand-drawn SVG
-client/public/views.js        the views page: panels, builder, live preview
+client/public/views.js        the views page: panels, the New panel gallery, the builder and its live preview
+client/public/ask.js          the Ask sheet: the conversation, the drafts and saving them
+client/public/answer.js       what the model wrote, as nodes: text, and links to this guard only
+client/public/findings.js     Worth a look: the overview's widget and the strip on the signal pages
+client/public/assistant.js    Settings → Assistant: the OpenAI key, the limit, the agents' keys
 client/public/guard.js        tables, filters, detail panel, the live tick
 client/public/analytics.js    the analytics page: the strip, the grid, the fold, the two editors
 client/public/registries.js   the registries drill
+client/public/retention.js    a registry's clean-up: the wizard, the review, how it is going
+client/public/changes.js      which counters moved, and when it is safe to redraw
+client/public/networks.js     the Networks sheet: every machine at the provider, by private network
 client/public/cloud.js        the cloud accounts, the machine link, the provider strip
 client/public/storage.js      the object storage page
 client/public/secrets.js      the secrets page: environments, pairs, keys, .env import
 client/public/config.js       both settings forms: the catalogue, filtered per page
 client/public/backup.js       the backup page: the sections, the download, the restore
-client/public/deploys.js      the deploys page: groups, templates, runs, the press
+client/public/deploys.js      the deploys page: what is running, the three wizards, the runs
+client/public/rollback.js     which rows of the deploy history are a way back, held to its cases
+client/public/compose.js      what the template wizard reads in a compose file, held to the Go's cases
 client/public/editor.js       the compose box: YAML highlighting behind a textarea, ⌘/ comments
 client/styles/app.css         stylesheet source — compiles to client/public/app.css
+design/deploys-wizard.figcraft the screens /deploys was drawn from (opens in FigCraft)
 ```
 
 ## The framework
@@ -65,8 +87,9 @@ Guard is built on **howl-go**. Its conventions are not guessable — Go's toolch
 any JS framework.
 
 **Read `llms.txt` from the howl-go module before touching anything under `client/pages/`.**
-It is at `../howl-go/llms.txt` in this working copy (see the `replace` directive in
-`go.mod`), and served at `/llms.txt` by the howl-go docs site.
+It is in the module cache, at the version `go.mod` pins —
+`$(go list -m -f '{{.Dir}}' github.com/mirairoad/howl-go)/llms.txt` — and served at
+`/llms.txt` by the howl-go docs site.
 
 `.mcp.json` in this repo wires up the framework's MCP server: `howl_conventions`,
 `howl_check`, `howl_routes`, `howl_endpoints`, `howl_scaffold`. Call `howl_check` after
@@ -85,6 +108,8 @@ The short version:
 - Middleware is plain `func(http.Handler) http.Handler`.
 - The JSON API lives in `server/apis/`, one file per endpoint, generated into
   `apis_gen.go` and a typed client at `client/api/`. OTLP stays raw in `internal/ingest`.
+- Background jobs live in `server/jobs/`, one `*.job.go` each, generated into
+  `jobs_gen.go` (`make jobs`). Read `server/jobs/CLAUDE.md` before adding one.
 
 ## The UI
 
@@ -108,6 +133,23 @@ Interactive shadcn components (select, dialog, popover) need the upstream JS bun
 which the direct-import workflow does not serve. Guard uses static components only;
 filter controls are native elements wearing `cn-native-select` / the Input component,
 because `guard.js` drives them through `.value`.
+
+The look is Factory's, and four rules carry it. Read `.claude/skills/guard-ui/SKILL.md`
+before adding a page or an overlay.
+
+- **The frame is a rail, a top bar and one pane that scrolls.** The bar says the page's
+  name and one sentence (`client/ui/masthead.go`) and holds its buttons (`pageActions` in
+  `layout.templ`), so a page starts with its content rather than with a heading. One
+  filled button per bar: the thing the page is for.
+- **There is one overlay to reach for**, a native `<dialog data-sheet>` docked to the
+  right (`components.Sheet`). Not a checkbox, not a `prompt()`, not a form at the foot of
+  a page. The signal detail drawer and the panel builder are older and only wear its look.
+- **A form with more than one question is a wizard** (`components.Wizard`), split by
+  meaning, with a last step that says what is about to happen where the act is worth
+  being sure about. Editing opens every step at once, because nothing is unanswered.
+- **Type is Inter at 14px, 16px for headings, 22px for a sheet's title**, weights 400 to
+  700, sentence case. No uppercase eyebrow, no em-spaced label. Amber means *waiting on
+  you* and nothing else.
 
 ## Views
 
@@ -136,18 +178,45 @@ panel that reads an existing shape is a renderer in `charts.js` and an entry in
   is a number somebody converts in their head before it means anything.
 - The panels are cloned from `<template>` elements declared in `client/ui/components`, so
   panel chrome stays real shadcn markup and every class stays where Tailwind looks. The
-  package doc explains why.
+  package doc explains why. They are in the document shell, because Ask draws them on every
+  page.
+- **New panel starts from a chart, not from a form.** `Store.Recipes` offers panels already
+  filled in from what has arrived, and pressing one opens the builder on it. The builder's
+  words are for somebody who has never seen a span: *Requests* is stored as `traces` with
+  `kind eq SERVER`, because counting `traces` counts a request once for every step in it.
+
+## Asking
+
+`internal/assistant`: **Ask** on every page, on an OpenAI key an admin stores, and `/v1/mcp`
+for somebody's own agent with a key guard makes. One list of tools behind both. Read
+`docs/assistant.md` before changing any of it.
+
+- **A tool reads telemetry, or saves a panel or a rule, and nothing else.** No tool reaches a
+  machine, a deploy, a secret or a setting, and there never can be one: log lines are written
+  by strangers, and a prompt is not a permission.
+- **The dashboard's half saves nothing.** It drafts, guard runs the draft on the real
+  telemetry, and a person presses the button. It is not given the tools that save. An agent's
+  key may be, decided when the key is made and never changed.
+- **`scrub.go` runs over the finished text of every tool's answer**, once, in `Session.Call`.
+  It knows shapes and not meanings, and the settings page says so.
+- **The monthly limit is checked before every call to OpenAI**, not before every question.
+- **What the model wrote is text.** `answer.js` makes the nodes, and a link that is not to a
+  page of this guard is only its words.
+- **Worth a look asks no model.** `Store.Findings` compares a window with the one before it,
+  and the longer an answer took, the longer it is reused.
+- No `GUARD_*` variable: the key, the limit and the agents' keys are rows, in the backup.
 
 ## The cluster
 
 A machine is declared rather than discovered, so guard can say "VPS-1 has been
 down for six minutes" about a box that stopped talking to anyone. Two pages
 share one renderer (`client/public/cluster.js`). Both now live on `/cluster`:
-the grouped ops surface — a **list**, one line per machine, with the stored
-commands a click away — and, below it, the form and rows that declare, edit and
-lock. `/settings/cluster` is a permanent redirect here; settings is
+the ops surface, laid out by private network and then by typed group — a **list**, one line per machine, with the stored
+commands a click away — and, behind **Manage** and **Add machine**, the sheet that
+edits and locks and the wizard that declares. `/settings/cluster` is a permanent redirect here; settings is
 configuration only. The head is what a machine is *found* by —
-status, name, tags, address, and five numbers in fixed columns — and the fold
+status, name, tags, then public address, private address, firewall group, CPU,
+memory and disk in fixed columns — and the fold
 is what it is *acted on* by. Shut is the default; open is what is remembered.
 A tag is a label
 plus one of ten named colours (`model.TagColours`, mapped to pixels once in
@@ -176,7 +245,9 @@ The three rules that are load-bearing:
   allowed on a locked machine. The health path answers for the service — often a
   container — and a provider API answers for the power switch; neither knows the
   disk is full. Memory is total minus *available*; CPU is a rate, so the first
-  sample has none and says so rather than showing 0%.
+  sample has none and says so rather than showing 0%. A login just saved or a
+  machine just resumed is sampled at once and again three seconds later
+  (`Collector.Wake(ids…)`), because somebody is looking at the row.
 - **One machine has its own page**, `/cluster/{id}`
   (`client/pages/cluster/id.dyn/`, `GET /api/cluster/{id}`): the same card the
   list draws, always open, plus the two things a list has no room for — a command
@@ -279,6 +350,12 @@ two pages reading the machine list read the same list.
   pass keeps the DOM — and a half-typed threshold, a text selection, a scroll
   position — intact. `guardPageUnmount` calls `screenCleared()`, because the
   outlet has just thrown the DOM away and the next page starts empty.
+- **A page shows what changed without a reload.** Every write counts up its area
+  (`internal/changes`, a middleware, so no handler can forget), and the tick asks
+  for the numbers and reads again only what moved. Under somebody typing, or with
+  a menu open, it is held until they have finished (`changes.js`). A new list goes
+  in `refreshPage` with the areas it depends on, or it is the page that is stale.
+  A save whose answer is the new row is drawn from that answer, not from a re-read.
 - Every page goes through it: cluster, views, storage, registries, cloud
   accounts, members, alerts. A page that fetched on its own would be the one
   that still says "Loading…" on the way back. A restored backup calls
@@ -325,7 +402,7 @@ before changing any of it.
   `secret_keys`, off for every key that already existed, and there is no
   endpoint that turns it on later — a token already pasted into three
   deployments quietly gaining the ability to empty an environment is not worth
-  making possible. Two buttons on the page rather than one and a checkbox. The
+  making possible. The wizard asks it as a step of its own, never a checkbox. The
   prefix stays `gsk_` for both, so a secret scanner still has one string to look
   for, and the list draws a `write` badge because "which of these could have
   rewritten production" is a question a prefix cannot answer. A read key
@@ -386,7 +463,7 @@ it.
 There are two providers, **Vultr** and **Cloudflare**, and they do not answer
 for the same things. `internal/cloud` owns the vocabulary — neutral types, plus
 the verbs split into halves a provider may implement (`Registries`,
-`RegistryMaker`, `Storages`, `StorageRenamer`, `StorageKeys`) — and each
+`RegistryMaker`, `RegistryCleaner`, `Storages`, `StorageRenamer`, `StorageKeys`) — and each
 provider package implements what its API actually has. **What a provider can do
 is derived from what it implements, never declared beside it**: `cloud.Describe`
 asks the interface questions, `GET /api/cloud/providers` answers them, and the
@@ -416,6 +493,15 @@ The rules mirror the SSH passwords:
   secret — never reach a neutral type: no listing struct in `internal/cloud` has
   a field one could land in, and the only way out is `cloud.StorageKeys`, whose
   two methods are reached from one `admin` endpoint each, both of which log.
+- **One reader for the machines at the provider** (`internal/fleet`), at a pace set
+  by whether anybody is looking: names, power, addresses, private networks,
+  firewall groups. In memory, never stored. Out of it `Store.SyncFleet` writes the
+  two things that are guard's: what a linked machine is called, and who is in a
+  deploy group that is a network. **A read that failed changes neither** — a list
+  the provider refused is not an empty one.
+- **A linked machine is called what the provider calls it** (`name_follows`), until
+  somebody types a name of its own. The old name is kept in `name_was` and is one
+  press away. Every save of a machine sends `name_follows` back or loses it.
 - **A machine's provider endpoints take a node id, never an instance id.** The
   instance is read from the link through `Store.ProviderTargetFor`, which also
   applies the lock — so a locked machine reads and refuses to change, and no
@@ -427,6 +513,15 @@ The rules mirror the SSH passwords:
   `RegistryMaker`: name, region and plan come from the provider's live price
   list, creating bills from the moment it is accepted, and deleting takes every
   repository in it, so it asks for the name to be typed and logs either way.
+- **A registry is kept under its plan by a job** (`internal/retention`, off until
+  switched on per registry). Hourly; past the limit it removes the images no tag
+  points at and then the oldest, and stops when the rest fits — age decides the
+  order, never the amount. Never an image a machine runs, the one it would go
+  back to, a kept tag, the newest few, or today's. **A picture with a hole in it
+  removes nothing**: one unreadable repository or manifest fails the sweep. The
+  wizard ends on the list the job's own plan would remove, and a preview or a
+  sweep request can name rules and never an image. A deploy whose image went is
+  marked `image_gone` and offers no way back.
 - **Browsing a bucket is read-only, by construction.** Objects are S3 rather
   than any provider's API (`internal/s3`, SigV4 from the server), and
   `cloud.StorageObjects` has three verbs — list buckets, list a prefix, sign a
@@ -438,8 +533,8 @@ The rules mirror the SSH passwords:
   account edited in place (`PUT /api/cloud/accounts/s3`, proved before storing)
   — everything else is delete-and-add, and deleting an account unlinks every
   machine that points into it.
-- Provider reads are fetched on mount and explicit refresh only, throttled in
-  `registries.js`, `cloud.js` and `storage.js`: behind them is somebody's API
+- Every other provider read is fetched on mount, when an account changes and on
+  explicit refresh only, throttled in `registries.js`, `cloud.js` and `storage.js`: behind them is somebody's API
   rate limit, not guard's SQLite.
 - **`/registries` and `/storage` are lists, like `/cluster`.** One line per
   registry or bucket, grouped under the account key it came from, with the
@@ -461,15 +556,21 @@ Guard can be put behind Google or Apple — read `docs/auth.md` before touching
   a button that cannot work is never on screen. Half a configuration is fatal at
   startup: somebody who set a client id and forgot the secret meant to close the
   door.
-- **The provider says who you are; the members list says whether you may come
-  in.** OAuth will happily prove a stranger owns their own Google account. The
-  allowlist is `auth_members` plus whatever `GUARD_ADMIN_EMAIL` names — checked
-  beside the table rather than seeded into it, so it is always an admin, cannot
-  be edited from the page, and is the way back in when the last stored admin
-  removes themselves. A member reads; an admin also changes things, which is
+- **The provider says who you are; the members list says whether you were
+  invited.** OAuth will happily prove a stranger owns their own Google account.
+  Getting in takes a row in `auth_members` or an address in `GUARD_ADMIN_EMAIL`,
+  which is checked beside the table rather than seeded into it, so it cannot be
+  edited from the page. A member reads; an admin also changes things, which is
   what the `Roles: []string{"admin"}` every write endpoint already declared
   starts meaning. The member is read **per request**, so a removal takes effect
   on the next one.
+- **There is one super admin**: the first address in `GUARD_ADMIN_EMAIL`. Never a
+  row, never a role anybody gives, and only they may change that setting
+  (`Service.MayNameSuperAdmin`). Sign-in cannot be switched on without one,
+  because nobody has been invited yet on that day. An invitation is the row and a
+  plain link to `/login`: guard sends no email and the link carries nothing.
+  Whoever is signed in is the avatar at the end of the top bar; there is one
+  instance and one list, so there is no switcher.
 - **The session is guard's, not the provider's.** One id token, verified
   (signature against the published key set, issuer, audience, expiry, and the
   nonce this sign-in generated), then guard's own cookie. No access token, no
@@ -614,7 +715,7 @@ answer, and the place for it is twenty lines from where it is read.
 Sign-in adds `GUARD_GOOGLE_CLIENT_ID`/`GUARD_GOOGLE_CLIENT_SECRET`, the four
 `GUARD_APPLE_*` values (`CLIENT_ID` is the Services ID; the key is
 `GUARD_APPLE_PRIVATE_KEY` or `GUARD_APPLE_PRIVATE_KEY_FILE`), `GUARD_ADMIN_EMAIL`
-(the addresses that are always admins), `GUARD_AUTH_BASE_URL` (pin it behind a proxy —
+(the super admin, and after commas any admins nobody can remove), `GUARD_AUTH_BASE_URL` (pin it behind a proxy —
 the redirect URI is compared as a string at both providers) and `GUARD_AUTH_SESSION_TTL`.
 All optional; set none and nobody is asked to sign in.
 
@@ -688,7 +789,7 @@ Guard's configuration is one file, and the telemetry is never in it — read
 `docs/backup.md` before changing any of it. **Settings → Backup** exports
 machines, commands, machine environments, deploy groups, compose templates,
 cloud accounts, saved views, alert rules, destinations, secrets, members,
-analytics actions and path rules, and stored settings; logs, traces,
+analytics actions and path rules, the assistant's key and the agents' keys, and stored settings; logs, traces,
 metrics, what analytics counted, health history, command runs, host samples and
 open sessions stay behind, because none of them says how guard is configured and
 all of them are the part that grows.
@@ -746,13 +847,21 @@ the alert leaves through `internal/notify` like every other watcher's.
   until resolved" with nobody watching is a stuck deploy holding a lock nobody
   can clear. Three answers, no fourth: retry, skip, stop. Parallel gates
   nothing, and the button says so in those words.
-- **Rollback is a deploy.** The ordinary press with `last_known_good_tag`
-  filled in and one machine named — no second code path, so the one that runs
-  on the worst day is the one exercised every day. A rollback target is the
-  deploy **before** the current one, and it is a pair — the tag *and* the
-  template version, because what changes is often the compose file rather than
-  the image. Both move only on a passed gate, so both halves actually answered;
-  on each success the old current steps into last good.
+- **Rollback is a deploy, and an icon on the history.** The ordinary wizard with
+  its answers filled in from a run that came back healthy — no second code path,
+  so the one that runs on the worst day is the one exercised every day. It is on
+  those rows and nowhere else: a run that failed never became what a machine
+  runs, so it offers **Retry**, its log, skip and stop, and no way back. What is
+  gone back to is a pair, the tag *and* the template version, because what
+  changes is often the compose file rather than the image.
+  `client/public/rollback.js` decides which machines it would change, and a row
+  that would change none has no icon. After a failure that includes the machine
+  the failure touched: the health check failed, but the container it was
+  checking may still be there.
+- **A group is a private network, or a list somebody ticked.** A network's machines
+  join and leave by themselves; one can be left out, stored as who is out. The
+  membership is still rows, so a deploy never waits on the provider. *Where* offers
+  every network there is, and deploying to one makes its group.
 - **The lock reaches deploys.** A deploy writes files and runs docker; it is
   the command line wearing a template's name. `Store.DeployTarget` refuses a
   locked machine, and the whole group is checked before anything is touched — a
@@ -797,7 +906,14 @@ the alert leaves through `internal/notify` like every other watcher's.
   deploy must never wait on a socket in somebody's browser; a dropped frame
   costs nothing, since every frame carries the whole output and the tick has the
   row anyway.
-- **Fifty runs per group, and the page shows three.** Trimmed when a group
+- **The page is what is running; templates and groups are two buttons.** Three
+  sections — what is waiting on somebody, what each group runs, what happened —
+  and the top bar opens the **Templates** and **Groups** sheets, because those
+  are edited weekly and read never. A deploy is a wizard of four questions
+  (where, what, how, review), and the last one shows each machine's tag now
+  beside the one it is about to get. Pressing **Deploy** on a group skips the
+  first; rolling back and trying again open on the last.
+- **Fifty runs per group, ten to a page, each folded to a line.** Trimmed when a group
   gains a run, which is the only moment it can have grown too long; an
   unfinished run is exempt, because a run still waiting for somebody must not
   vanish from under the page watching it. A deploy row is tall, so the history
@@ -851,14 +967,13 @@ restarts. `/etc/guard/version` pins a box (`latest`, or a tag).
   seen from the API, because that file is read by something running as root
   that puts the value in a URL. No `/etc/guard` means a link and no button.
 
-## Local dependency
+## The framework's version
 
-`go.mod` has `replace github.com/mirairoad/howl-go => ../howl-go` while the framework
-changes are unreleased, and it is load-bearing: the published `v0.1.0` of the framework
-predates `core/api`, `core/state`, `core/console` and `core/mw`. **Nothing off this
-machine can build guard until those packages are pushed** — CI checks howl-go out beside
-guard so the replace resolves, which needs a ref that actually contains them. When the
-framework publishes a tag with them in it, the replace and that checkout go together.
+`go.mod` pins howl-go to a commit on its `main` rather than to a tag, because guard uses
+packages that are newer than the last one. There is no `replace`: `go build` fetches it like
+anything else, so this repository builds on a machine that has never seen the framework. To
+work on both at once, use a `go.work` beside the two checkouts and leave it uncommitted.
+When the framework tags a release with that commit in it, pin the tag.
 
 ## Logging
 

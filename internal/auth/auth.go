@@ -53,15 +53,16 @@ type Store interface {
 	DeleteSession(hash []byte) error
 	PurgeSessions() (int64, error)
 	Member(email string) (model.Member, error)
-	MarkMemberSeen(email, provider, name string) error
+	MarkMemberSeen(email, provider, name, picture string) error
 }
 
 // Config is everything the environment says about signing in.
 type Config struct {
 	Google Google
 	Apple  Apple
-	// Admins are the addresses from GUARD_ADMIN_EMAIL: always allowed, always
-	// admin, never removable from the page. This is the way back in.
+	// Admins are the addresses from GUARD_ADMIN_EMAIL: always allowed, never
+	// removable from the page. The first is the super admin, and there is only
+	// ever one; any after it are admins. This is the way back in.
 	Admins []string
 	// BaseURL is the public origin guard is reached at, e.g.
 	// https://guard.example.com. Behind a proxy it should be set: the redirect
@@ -95,7 +96,7 @@ const defaultSessionTTL = 7 * 24 * time.Hour
 //	GUARD_GOOGLE_CLIENT_ID, GUARD_GOOGLE_CLIENT_SECRET
 //	GUARD_APPLE_CLIENT_ID, GUARD_APPLE_TEAM_ID, GUARD_APPLE_KEY_ID,
 //	GUARD_APPLE_PRIVATE_KEY or GUARD_APPLE_PRIVATE_KEY_FILE
-//	GUARD_ADMIN_EMAIL           one address, or several separated by commas
+//	GUARD_ADMIN_EMAIL           the super admin; any more, after commas, are admins
 //	GUARD_AUTH_BASE_URL         https://guard.example.com
 //	GUARD_AUTH_SESSION_TTL      a Go duration, e.g. 168h
 func FromEnv() Config {
@@ -147,7 +148,7 @@ type Service struct {
 	store     Store
 	cfg       Config
 	providers []Provider
-	admins    map[string]bool
+	admins    map[string]string // address -> role, from GUARD_ADMIN_EMAIL
 	now       func() time.Time
 }
 
@@ -169,9 +170,17 @@ func New(store Store, cfg Config) (*Service, error) {
 	if cfg.SessionTTL <= 0 {
 		cfg.SessionTTL = defaultSessionTTL
 	}
-	service := &Service{store: store, cfg: cfg, admins: map[string]bool{}, now: cfg.now}
+	service := &Service{store: store, cfg: cfg, admins: map[string]string{}, now: cfg.now}
 	for _, email := range cfg.Admins {
-		service.admins[model.NormalizeEmail(email)] = true
+		email = model.NormalizeEmail(email)
+		if email == "" || service.admins[email] != "" {
+			continue
+		}
+		role := model.RoleAdmin
+		if len(service.admins) == 0 {
+			role = model.RoleSuperAdmin
+		}
+		service.admins[email] = role
 	}
 
 	if partial(cfg.Google.ClientID, cfg.Google.ClientSecret) {
@@ -200,7 +209,7 @@ func New(store Store, cfg Config) (*Service, error) {
 		// Not fatal, because the members table may already have somebody in it
 		// from a previous run — but loud, because the other case is an
 		// instance nobody can sign in to.
-		slog.Warn("sign-in is on with no GUARD_ADMIN_EMAIL — only addresses already in the members list can get in",
+		slog.Warn("sign-in is on with no GUARD_ADMIN_EMAIL — there is no super admin, and only people already invited can get in",
 			slog.Any("providers", service.IDs()))
 	}
 	return service, nil
@@ -271,8 +280,8 @@ func (s *Service) member(email string) (model.Member, bool) {
 	if email == "" {
 		return model.Member{}, false
 	}
-	if s.admins[email] {
-		return model.Member{Email: email, Role: model.RoleAdmin, Fixed: true}, true
+	if role := s.admins[email]; role != "" {
+		return model.Member{Email: email, Role: role, Fixed: true}, true
 	}
 	member, err := s.store.Member(email)
 	if err != nil {
@@ -286,7 +295,23 @@ func (s *Service) member(email string) (model.Member, bool) {
 
 // Fixed reports whether an address comes from the environment, which the
 // members page uses to draw a row it must not offer to delete.
-func (s *Service) Fixed(email string) bool { return s != nil && s.admins[model.NormalizeEmail(email)] }
+func (s *Service) Fixed(email string) bool {
+	return s != nil && s.admins[model.NormalizeEmail(email)] != ""
+}
+
+// HasSuperAdmin reports whether anybody is named. Without one the instance is
+// run by whichever admins were invited, which is how every instance set up
+// before there was a super admin still works.
+func (s *Service) HasSuperAdmin() bool { return s.Enabled() && len(s.admins) > 0 }
+
+// LoginURL is what an invitation points at, where guard knows its own address.
+// Empty means the page that asks uses the one it was opened at.
+func (s *Service) LoginURL() string {
+	if s == nil || s.cfg.BaseURL == "" {
+		return ""
+	}
+	return s.cfg.BaseURL + "/login"
+}
 
 // Admins is GUARD_ADMIN_EMAIL as member rows, so the page can list the people
 // who are allowed in without a table row and say why they cannot be removed.
@@ -295,12 +320,14 @@ func (s *Service) Admins() []model.Member {
 		return nil
 	}
 	out := make([]model.Member, 0, len(s.admins))
+	seen := map[string]bool{}
 	for _, email := range s.cfg.Admins {
 		email = model.NormalizeEmail(email)
-		if email == "" {
+		if email == "" || seen[email] {
 			continue
 		}
-		out = append(out, model.Member{Email: email, Role: model.RoleAdmin, Fixed: true})
+		seen[email] = true
+		out = append(out, model.Member{Email: email, Role: s.admins[email], Fixed: true})
 	}
 	return out
 }

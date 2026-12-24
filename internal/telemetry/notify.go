@@ -170,6 +170,11 @@ func (s *Store) DeleteWebhook(id int64) error {
 	if _, err := tx.Exec(`DELETE FROM cluster_monitors WHERE webhook_id = ?`, id); err != nil {
 		return err
 	}
+	// A registry's clean-up is different: it does its work whether or not it has
+	// somebody to tell, so it keeps running and reports to the log.
+	if _, err := tx.Exec(`UPDATE registry_retention SET webhook_id = 0 WHERE webhook_id = ?`, id); err != nil {
+		return err
+	}
 	result, err := tx.Exec(`DELETE FROM webhooks WHERE id = ?`, id)
 	if err != nil {
 		return err

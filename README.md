@@ -6,7 +6,7 @@ presents logs, traces, metrics, and reporting instances in one compact UI.
 
 ## Run
 
-Requirement: Go 1.25+.
+Requirement: Go 1.27+.
 
 ```bash
 make
@@ -44,7 +44,7 @@ provider:
 ```bash
 GUARD_GOOGLE_CLIENT_ID=…apps.googleusercontent.com
 GUARD_GOOGLE_CLIENT_SECRET=…
-GUARD_ADMIN_EMAIL=you@example.com          # always allowed, always an admin
+GUARD_ADMIN_EMAIL=you@example.com          # the super admin: always let in, never removed
 GUARD_AUTH_BASE_URL=https://guard.example.com
 ```
 
@@ -54,14 +54,33 @@ Services ID, and whose signing key goes in `GUARD_APPLE_PRIVATE_KEY` or
 `GUARD_APPLE_PRIVATE_KEY_FILE` beside `GUARD_APPLE_TEAM_ID` and
 `GUARD_APPLE_KEY_ID`.
 
-Proving who you are is not the same as being allowed in: the guest list is
-Settings → Members, plus whatever `GUARD_ADMIN_EMAIL` names. A member reads
-everything; an admin can also change things, including the list. Sessions last
-seven days (`GUARD_AUTH_SESSION_TTL`).
+Proving who you are is not the same as being allowed in: only people who have
+been invited are. There is one super admin, who invites the first of them from
+Settings → Members. A member reads everything; an admin can also change things,
+and invite others. Sessions last seven days (`GUARD_AUTH_SESSION_TTL`).
 
 The OTLP endpoints stay outside all of it — an exporter holds `GUARD_TOKEN`, not
 a browser session — so switching sign-in on never stops a collector. See
 [docs/auth.md](docs/auth.md).
+
+## What to look at
+
+The overview and the signal pages start with **Worth a look**: what changed against
+the hour before, worked out by Guard. **New panel** on Views offers charts already
+filled in from what is arriving. Neither needs anything set up.
+
+**Ask** answers questions in your own words and drafts panels and alerts, on your own
+OpenAI key (GPT-6 Luna, usually less than a cent a question, with a monthly limit).
+**Agents** connect over MCP at `/v1/mcp`, so Claude Code or Codex can read the same
+telemetry:
+
+```bash
+claude mcp add --transport http guard http://localhost:4318/v1/mcp \
+  --header "Authorization: Bearer gak_…"
+```
+
+Both are set up on Settings → Assistant. See [docs/assistant.md](docs/assistant.md)
+for what leaves Guard and what it costs.
 
 ## Dashboard rendering
 
@@ -195,6 +214,8 @@ Read APIs:
 - chart metrics and group series by metric, service, or instance
 - compare latest, average, minimum, maximum, and point count per series
 - configure persisted time and row retention from Settings
+- keep a container registry under its plan: an hourly job removes the oldest
+  images nothing is running, and shows the list before it is switched on
 
 ## Performance
 

@@ -16,15 +16,19 @@ import (
 	"time"
 
 	"github.com/hushkey-app/guard/client/pages"
+	"github.com/hushkey-app/guard/internal/assistant"
 	"github.com/hushkey-app/guard/internal/auth"
 	"github.com/hushkey-app/guard/internal/build"
+	"github.com/hushkey-app/guard/internal/changes"
 	"github.com/hushkey-app/guard/internal/cluster"
 	"github.com/hushkey-app/guard/internal/config"
 	"github.com/hushkey-app/guard/internal/deploy"
+	"github.com/hushkey-app/guard/internal/fleet"
 	"github.com/hushkey-app/guard/internal/ingest"
 	"github.com/hushkey-app/guard/internal/notify"
 	"github.com/hushkey-app/guard/internal/release"
 	"github.com/hushkey-app/guard/internal/remote"
+	"github.com/hushkey-app/guard/internal/retention"
 	"github.com/hushkey-app/guard/internal/secretsapi"
 	"github.com/hushkey-app/guard/internal/statuspage"
 	"github.com/hushkey-app/guard/internal/telemetry"
@@ -32,19 +36,25 @@ import (
 	"github.com/hushkey-app/guard/internal/vaultproxy"
 	"github.com/hushkey-app/guard/internal/viewalerts"
 	"github.com/hushkey-app/guard/server/apis"
+	apibackground "github.com/hushkey-app/guard/server/apis/background"
+	apicloud "github.com/hushkey-app/guard/server/apis/cloud"
 	apicollector "github.com/hushkey-app/guard/server/apis/collector"
 	apiconfig "github.com/hushkey-app/guard/server/apis/config"
 	apideployer "github.com/hushkey-app/guard/server/apis/deployer"
+	apifleet "github.com/hushkey-app/guard/server/apis/fleet"
 	apiprober "github.com/hushkey-app/guard/server/apis/prober"
 	apirunner "github.com/hushkey-app/guard/server/apis/runner"
 	apischeduler "github.com/hushkey-app/guard/server/apis/scheduler"
 	apisignin "github.com/hushkey-app/guard/server/apis/signin"
 	apistore "github.com/hushkey-app/guard/server/apis/store"
 	apiupdate "github.com/hushkey-app/guard/server/apis/update"
+	guardjobs "github.com/hushkey-app/guard/server/jobs"
+	"github.com/hushkey-app/guard/server/jobs/registries"
 	terminalhandler "github.com/hushkey-app/guard/server/terminal"
 	"github.com/mirairoad/howl-go/core/api"
 	"github.com/mirairoad/howl-go/core/app"
 	"github.com/mirairoad/howl-go/core/console"
+	"github.com/mirairoad/howl-go/core/jobs"
 	"github.com/mirairoad/howl-go/core/mw"
 	"github.com/mirairoad/howl-go/core/state"
 )
@@ -68,6 +78,20 @@ func withoutWebSocket(buffered mw.Middleware) mw.Middleware {
 				return
 			}
 			ordinary.ServeHTTP(w, r)
+		})
+	}
+}
+
+// adminOnly is the typed API's permission check for a handler that is not part
+// of the typed API.
+func adminOnly(sessions *auth.Service) mw.Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := sessions.Authorize(r, []string{model.RoleAdmin}); err != nil {
+				http.Error(w, err.Error(), http.StatusForbidden)
+				return
+			}
+			next.ServeHTTP(w, r)
 		})
 	}
 }
@@ -169,7 +193,11 @@ func main() {
 			// Callers is the point of it here: everything that posts telemetry
 			// to guard IS an outside caller, and knowing which service and
 			// which host is half of what you open guard to find out.
-			mw.LogWith(mw.LogOptions{Callers: true, Skip: mw.SkipNoise}),
+			mw.LogWith(mw.LogOptions{Callers: true, Skip: func(r *http.Request) bool {
+				// Every open page asks this every few seconds and the answer is a
+				// row of numbers.
+				return r.URL.Path == "/api/changes" || mw.SkipNoise(r)
+			}}),
 			mw.Recover(nil),
 			withoutWebSocket((mw.Compress{}).Handler),
 			// Who is asking. It runs for every request — pages, API and
@@ -178,11 +206,16 @@ func main() {
 			// purpose: a request that is not allowed should never reach the
 			// thing that shares one render between callers.
 			sessions.Guard,
+			// Counts what is written, so an open page knows to read again. Inside
+			// the guard, so a refused request is not a change, and outside the
+			// coalescer, which has to be told that a read after a save is not the
+			// same read as the one before it.
+			withoutWebSocket(changes.Watch),
 			// The dashboard fires seven parallel GETs every 3s, per open tab.
 			// Identical ones now share a single query instead of racing each
 			// other through SQLite. Writes, and anything carrying an
 			// Authorization header, are passed straight through.
-			withoutWebSocket((&mw.Coalesce{}).Handler),
+			withoutWebSocket((&mw.Coalesce{Vary: []string{"X-Partial", changes.WritesHeader}}).Handler),
 			// The public status page's data, for the one path that renders it.
 			// A page cannot read the store itself — every page compiles into
 			// views.wasm too, and modernc.org/sqlite has no js/wasm build — so
@@ -334,6 +367,46 @@ func main() {
 	// across it, run on its own slower loop because each pass is somebody's
 	// compiled query against the same table the dashboard is reading.
 	go (&viewalerts.Watcher{Store: store, Sender: sender}).Run(proberCtx)
+	// The job queue, howl's own, and the first work on it: keeping the container
+	// registries under the size their plans allow (server/jobs/registries).
+	//
+	// The loops above stay loops. Each asks a question every few seconds and has
+	// nothing to retry; this is work that takes minutes against somebody else's
+	// API, fails half way, and is worth trying again on its own.
+	//
+	// In memory, because there is nothing in it to lose: the hourly tick is
+	// written again at every start, a sweep that was cut off is found again by
+	// the next one, and what was removed is in guard's database. A Redis beside
+	// a single binary would be a second thing to run for that.
+	sweeper := &retention.Sweeper{Store: store, Open: apicloud.Open, Sender: sender}
+	queue := jobs.New(jobs.Options{
+		DB:          jobs.NewMemory(),
+		Context:     state.With(proberCtx, sweeper),
+		Concurrency: 2,
+		JobStateTTL: 24 * time.Hour,
+		// Above the slowest handler, or a sweep still going is handed out again.
+		VisibilityTimeout: registries.Timeout + 5*time.Minute,
+		// Guard has no shutdown of its own to run, and this would be one.
+		NoShutdownHook: true,
+	})
+	queue.Register(guardjobs.FsJobs()...)
+	if err := queue.Start(proberCtx); err != nil {
+		log.Fatal(err)
+	}
+	apibackground.Use(queue, sweeper)
+	// What is queued, what ran and why it failed. Howl's own page rather than
+	// one of guard's, and admin like every other place something can be started.
+	jobs.Mount(mux, "/admin/jobs", jobs.Dashboard(jobs.DashboardOptions{
+		Hound: queue, Title: "Guard", Guard: adminOnly(sessions),
+	}))
+	// What the cloud accounts say about the machines in them: names, networks,
+	// addresses, firewall groups. A loop rather than a job, because there is
+	// nothing in it to retry — the next read is the retry — and because its pace
+	// is whether anybody is looking. Nothing is asked of an account until a
+	// machine is linked into it or somebody opens a page that shows one.
+	machines := fleet.New(apicloud.Client, store, func() { changes.Touch("cluster", "deploy") })
+	go machines.Run(proberCtx)
+	apifleet.Use(machines)
 	// Whether a newer guard exists. Its own slow loop, and the only thing it
 	// can do about the answer is write a version into a file — installing is
 	// deploy/guard-update, a root-owned unit on a timer, because the process
@@ -475,6 +548,16 @@ func main() {
 			}
 		}
 	})
+
+	// The assistant's two doors. Ask is the dashboard's: the stored OpenAI key, the
+	// monthly limit, drafts a person saves. /v1/mcp is for somebody's own agent and
+	// opens for an agent key from Settings → Assistant and for nothing else.
+	asking := assistant.New(store)
+	mux.HandleFunc("POST /api/assistant/ask", asking.Handler(
+		func(r *http.Request) error { return sessions.Authorize(r, nil) },
+		func(r *http.Request) bool { return sessions.Authorize(r, []string{model.RoleAdmin}) == nil },
+	))
+	mux.Handle("/v1/mcp", assistant.NewMCP(store))
 
 	log.Fatal(a.Listen(mux))
 }

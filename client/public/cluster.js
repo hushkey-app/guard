@@ -5,13 +5,15 @@
 // overview shows the same rows with the controls hidden by CSS, because a
 // second near-identical template drifts the first time a column is added.
 
-import { adminHeaders, el, number, qs, qsa, relativeTime, request, setOutput, text } from "./core.js";
+import { adminHeaders, cross, el, number, qs, qsa, relativeTime, request, setOutput, text } from "./core.js";
 import { ensure as swr, forget, set as remember } from "./store.js";
 // The cloud half of a machine — the provider strip, the link, the snapshots.
 // It imports `ask` back from here, which is a cycle ES modules are fine with
 // so long as nothing is called while the modules are still evaluating: both
 // sides only ever reach across inside a function.
-import { fillCloudCard, fillCloudDetail, powerStatus } from "./cloud.js";
+import { openSheet, sheet, sheetOpen } from "./sheet.js";
+import { closeWizard, submitLabel, wizard } from "./wizard.js";
+import { fillCloudCard, fillCloudDetail, powerStatus, providerName } from "./cloud.js";
 
 const tones = {
   up: "border-primary/40 bg-primary/15 text-primary",
@@ -22,6 +24,7 @@ const tones = {
   stopped: "cn-badge-variant-destructive",
   pending: "cn-badge-variant-secondary",
   unlinked: "cn-badge-variant-secondary",
+  missing: "cn-badge-variant-destructive",
 };
 
 const colours = {
@@ -32,6 +35,7 @@ const colours = {
   stopped: "var(--destructive)",
   pending: "var(--muted-foreground)",
   unlinked: "var(--muted-foreground)",
+  missing: "var(--destructive)",
 };
 
 function fillPowerStatus(item, node) {
@@ -45,6 +49,7 @@ function fillPowerStatus(item, node) {
   if (badge) {
     badge.className = `cn-badge inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap ${tones[status.state] || tones.unknown}`;
     badge.textContent = status.label;
+    badge.title = status.why || "";
   }
   return status;
 }
@@ -93,7 +98,6 @@ let nodes = [];
 // What the telemetry says runs on each machine, keyed by node id. Read with the
 // cluster on the operational page and empty everywhere else.
 let instancesByNode = new Map();
-let nodesAt = 0;
 let nodesRequest = null;
 
 // Which machines have their panel open, which have edits that have not been
@@ -106,22 +110,57 @@ const expanded = new Set();
 const dirty = new Set();
 const outputs = new Map();
 
-// The node list, for callers that only need the names and states — the cluster
-// filter on the signal pages. Cached briefly and shared, so three filter bars
-// on three pages do not each ask.
+// The node list, for the pages that choose among machines rather than draw them.
+// Always asked for: it used to be kept for fifteen seconds, which is exactly as
+// long as it takes to add a machine here and go looking for it there.
 export async function clusterNodes() {
-  if (nodes.length && Date.now() - nodesAt < 15_000) return nodes;
   if (!nodesRequest) {
     nodesRequest = request("/api/cluster")
       .then((list) => {
         nodes = list;
-        nodesAt = Date.now();
         return list;
       })
       .catch(() => nodes)
       .finally(() => { nodesRequest = null; });
   }
   return nodesRequest;
+}
+
+// What a machine carries that a save does not answer with: the store attaches it
+// to the list as it goes out. Kept from the row on screen, so a renamed machine
+// does not lose its CPU figure until the next read.
+const measured = ["stats", "cpu_history", "history", "env", "actions", "has_icon"];
+
+// adopt puts one machine on screen as the server just answered with it: watched,
+// added, copied or saved. Waiting for the next read to show it is what made
+// people reach for the reload button.
+//
+// settled is a save of what was in the machine's own row, which is then drawn
+// again from the answer even though somebody had changed something in it.
+export function adopt(saved, { settled = false } = {}) {
+  if (!saved?.id) return;
+  if (settled) dirty.delete(saved.id);
+  const at = nodes.findIndex((node) => node.id === saved.id);
+  const node = { ...saved };
+  for (const key of measured) node[key] ??= nodes[at]?.[key];
+  nodes = at < 0 ? [...nodes, node] : nodes.with(at, node);
+  publish(saved.id);
+}
+
+// publish makes `nodes` the answer every page holds. Forgotten first: a list
+// already on its way was read before the change, and drawing it would take the
+// machine off the page again.
+function publish(id) {
+  forget("cluster.fleet");
+  forget("cluster.nodes");
+  if (id) forget(`cluster.machine.${id}`);
+  if (qs("[data-cluster-cards]")) {
+    remember("cluster.fleet", {
+      list: nodes,
+      groups: [...instancesByNode].map(([node, instances]) => ({ node: { id: node }, instances })),
+    });
+  }
+  render();
 }
 
 export async function refreshCluster() {
@@ -158,6 +197,9 @@ export async function refreshCluster() {
       const summary = qs("[data-cluster-summary]");
       if (summary && cached) summary.textContent = "from your last visit — checking…";
     });
+    // Said again now that it has been checked. An answer that is the same one is
+    // never drawn twice, and the line would go on saying it was still checking.
+    renderSummary();
     return;
   }
   nodes = await swr("cluster.nodes", () => request("/api/cluster"), (list) => {
@@ -283,60 +325,55 @@ function renderStat() {
   }
 }
 
-// The machines dialog is a checkbox, so "is it open" is one property read.
-// A page with no dialog — anything that shows the rows directly — has no
-// checkbox, and then the rows ARE the page and always render.
-const MACHINES_PANEL = "machine-dialog";
+// The rows are behind a button, and a shut sheet still answers every
+// querySelector: without asking, render() rebuilt one large row per machine every
+// three seconds into a sheet nobody had opened. A page with no sheet — anything
+// that shows the rows directly — always renders.
+const MACHINES_PANEL = "machines";
 
 function machinesPanelOpen() {
-  const toggle = document.getElementById(MACHINES_PANEL);
-  return !toggle || toggle.checked;
+  return !sheet(MACHINES_PANEL) || sheetOpen(MACHINES_PANEL);
+}
+
+export const nodeById = (id) => nodes.find((node) => node.id === id);
+
+// openLogin is the way from anywhere on the page to one machine's login.
+export function openLogin(id) {
+  expanded.add(id);
+  if (!openSheet(MACHINES_PANEL)) return;
+  const row = qs(`[data-cluster-rows] [data-node-id="${id}"]`);
+  if (!row) return;
+  const address = qs('[data-node-field="ssh_address"]', row);
+  const password = qs("[data-node-password]", row);
+  // The address guard has been told, as the user a new machine has. What is left
+  // to type is the one thing nobody but the person knows.
+  const ip = nodeById(id)?.cloud?.public_ip;
+  if (!address.value && ip) address.value = `root@${ip}`;
+  (address.value ? password : address).focus({ preventScroll: true });
+  address.closest("section").scrollIntoView({ block: "center" });
 }
 
 // Opening it cannot wait for the next tick: the panel would come up holding
 // whatever the last render left, or nothing at all on a first open.
-document.addEventListener("change", (event) => {
-  if (event.target && event.target.id === MACHINES_PANEL && event.target.checked) render();
+document.addEventListener("guard:sheet", (event) => {
+  if (event.detail.name === MACHINES_PANEL) render();
 });
 
+// Something was not redrawn because somebody was in the way of it. The store
+// thinks it was — it handed the value over — so nobody else will ever draw it.
+let owed = false;
+
 function render() {
-  // The dashboard refreshes every three seconds, and rebuilding a row while
-  // somebody is typing into it would replace the box mid-word. So a redraw
-  // waits for a focused *field*, and for edits that have not been saved.
-  //
-  // A focused button is not typing. It used to count as one, which meant that
-  // pressing Lock left the focus on the Lock button and held the row at its old
-  // state until the page was reloaded — the write had gone through, and the
-  // only thing missing was the redraw that would have shown it.
-  if (typing()) return;
-  if (dirty.size) return;
-  // The editable rows live in a dialog that is shut almost all the time. Each
-  // one is a large subtree, this runs every three seconds, and a row built into
-  // a display:none panel is work that can only ever cost — the grouped cards
-  // are what this page is for. Opening the dialog renders immediately, so
-  // nothing on screen is ever stale.
-  if (machinesPanelOpen()) {
-    for (const host of qsa("[data-cluster-rows]")) {
-      host.replaceChildren(...nodes.map(row).filter(Boolean));
-    }
-  }
+  owed = false;
+  // The editable rows live in a sheet that is shut almost all the time. Each one
+  // is a large subtree, this runs every three seconds, and a row built into a
+  // display:none panel is work that can only ever cost. Opening the sheet
+  // renders at once, so nothing on screen is ever stale.
+  if (machinesPanelOpen()) renderRows();
   for (const node of qsa("[data-cluster-empty]")) node.hidden = nodes.length > 0;
   renderCards();
 
-  const summary = qs("[data-cluster-summary]");
-  if (summary) {
-    const states = nodes.map((node) => powerStatus(node).state);
-    const running = states.filter((state) => state === "running").length;
-    const stopped = states.filter((state) => state === "stopped").length;
-    const unlinked = states.filter((state) => state === "unlinked").length;
-    const unreadable = states.length - running - stopped - unlinked;
-    summary.textContent = nodes.length ? [
-      `${running} running`,
-      stopped ? `${stopped} stopped` : "",
-      unreadable ? `${unreadable} pending` : "",
-      unlinked ? `${unlinked} not linked` : "",
-    ].filter(Boolean).join(" · ") : "No machines yet";
-  }
+  renderSummary();
   // The overview's stat tile is powered-on over provider-linked machines.
   // Unlinked machines have no power claim to include in either side.
   for (const stat of qsa('[data-stat="cluster"]')) {
@@ -347,10 +384,62 @@ function render() {
   }
 }
 
-// The cloud module fetches on its own clock — a press, a mount, a sixty-second
-// staleness — and says so when an answer lands. Redrawing from here keeps one
-// renderer for the cards rather than two writing into the same nodes.
-document.addEventListener("guard:cloud-updated", () => render());
+function renderSummary() {
+  const summary = qs("[data-cluster-summary]");
+  if (!summary) return;
+  const states = nodes.map((node) => powerStatus(node).state);
+  const running = states.filter((state) => state === "running").length;
+  const stopped = states.filter((state) => state === "stopped").length;
+  const unlinked = states.filter((state) => state === "unlinked").length;
+  const missing = states.filter((state) => state === "missing").length;
+  const unreadable = states.length - running - stopped - unlinked - missing;
+  summary.textContent = nodes.length ? [
+    `${running} running`,
+    stopped ? `${stopped} stopped` : "",
+    missing ? `${missing} gone at the provider` : "",
+    unreadable ? `${unreadable} not read yet` : "",
+    unlinked ? `${unlinked} not linked` : "",
+  ].filter(Boolean).join(" · ") : "No machines yet";
+}
+
+// The rows of the Machines sheet. One being edited keeps its element — rebuilding
+// it would replace the box mid-word — and the others are drawn again around it:
+// holding all of them for the sake of one is how a password half typed and left
+// used to stop this page dead until it was reloaded.
+//
+// A focused button is not typing. It used to count as one, which meant that
+// pressing Lock left the focus on the Lock button and held the row at its old
+// state — the write had gone through, and the only thing missing was the redraw
+// that would have shown it.
+function renderRows() {
+  if (typing()) {
+    owed = true;
+    return;
+  }
+  for (const host of qsa("[data-cluster-rows]")) {
+    const kept = new Map(qsa("[data-node-row]", host)
+      .filter((item) => dirty.has(Number(item.dataset.nodeId)))
+      .map((item) => [Number(item.dataset.nodeId), item]));
+    host.replaceChildren(...nodes.map((node) => kept.get(node.id) || row(node)).filter(Boolean));
+  }
+}
+
+// Whoever was in the way has gone.
+function settleUp() {
+  if (owed) render();
+}
+document.addEventListener("focusout", () => setTimeout(settleUp));
+document.addEventListener("selectionchange", () => { if (owed && getSelection()?.isCollapsed) setTimeout(settleUp); });
+
+// Snapshots and transfer are read by the cloud module on a press, and it says so
+// when an answer lands. Redrawing from here keeps one renderer for the cards
+// rather than two writing into the same nodes.
+document.addEventListener("guard:cloud-updated", () => {
+  render();
+  const host = qs("[data-machine-card]");
+  const node = host && nodes.find((candidate) => String(candidate.id) === host.dataset.drawn);
+  if (node) drawMachine(host, node, false);
+});
 
 // Whether the cursor is in something that holds text. Buttons, links and the
 // page at large are not, so a click that changes a machine is free to redraw it.
@@ -358,7 +447,7 @@ function typing() {
   const focused = document.activeElement;
   if (!focused || !focused.matches) return false;
   if (!focused.matches("input, textarea, select")) return false;
-  return !!focused.closest("[data-node-row], [data-cluster-form]");
+  return !!focused.closest("[data-node-row]");
 }
 
 function row(node) {
@@ -369,6 +458,11 @@ function row(node) {
 
   fillPowerStatus(item, node);
   qs("[data-node-name]", item).textContent = node.name;
+  for (const badge of qsa("[data-node-paused]", item)) badge.hidden = node.enabled;
+  const pause = qs("[data-node-pause]", item);
+  pause.toggleAttribute("data-paused", !node.enabled);
+  pause.title = node.enabled ? "Pause: guard stops reading it and running its schedules" : "Resume";
+  pause.setAttribute("aria-label", node.enabled ? "Pause this machine" : "Resume this machine");
 
   const lockBadge = qs("[data-node-lock-badge]", item);
   if (lockBadge) {
@@ -403,6 +497,7 @@ function detail(item, node) {
   turn(item, open);
 
   const field = (name) => qs(`[data-node-field="${name}"]`, panel);
+  fillName(panel, node);
   field("group").value = node.group || "";
   field("ssh_address").value = node.ssh_address || "";
   field("stats_interval").value = node.stats_interval_seconds ?? 0;
@@ -448,15 +543,41 @@ function detail(item, node) {
   // and a closed row is not a question anybody asked.
   if (open) fillCloudDetail(panel, node).catch(() => {});
 
-  const output = outputs.get(node.id);
-  const pane = qs("[data-node-output]", panel);
-  if (pane) {
-    pane.hidden = !output;
-    if (output) {
-      qs("[data-node-output-head]", pane).textContent = output.head;
-      setOutput(qs("[data-node-output-body]", pane), output.body);
-    }
-  }
+  drawOutput(qs("[data-node-output]", panel), outputs.get(node.id));
+}
+
+// The name, and whose it is. A machine that is an instance somewhere is called
+// what it is called there, and goes on being: somebody renaming it at the
+// provider was the whole reason to have it say something else here. The box is
+// read-only while it follows, because typing into it would be undone in seconds.
+function fillName(panel, node) {
+  const name = qs('[data-node-field="name"]', panel);
+  if (!name) return;
+  const follow = qs("[data-name-follow]", panel);
+  const linked = !!node.provider_instance_id;
+  name.value = node.name;
+  qs("[data-name-follow-wrap]", panel).hidden = !linked;
+  qs("[data-name-provider]", panel).textContent = providerName(node);
+  follow.checked = linked && !!node.name_follows;
+  settleName(panel, node);
+}
+
+function settleName(panel, node) {
+  const name = qs('[data-node-field="name"]', panel);
+  const follows = qs("[data-name-follow]", panel).checked;
+  name.readOnly = follows;
+  // What it will be called, now rather than after the save.
+  if (follows) name.value = node.cloud?.label || node.name;
+  qs("[data-name-note]", panel).textContent = nameNote({ ...node, name_follows: follows });
+}
+
+// What there is to know about a machine's name beyond the name.
+function nameNote(node) {
+  if (!node.provider_instance_id) return "";
+  const at = providerName(node);
+  if (node.name_follows) return `Changes with the name at ${at}.${node.name_was ? ` It was ${node.name_was} here before.` : ""}`;
+  const label = node.cloud?.label;
+  return label && label !== node.name ? `Its own name. It is ${label} at ${at}.` : "Its own name.";
 }
 
 // The chevron points down when the machine is closed and up when it is open,
@@ -581,8 +702,8 @@ function actionRow(template, action, locked) {
       ? `${relativeTime(ranAt)} · ${action.last_error}`
       : `${relativeTime(ranAt)} · ok`;
     last.className = action.last_error
-      ? "mr-1 text-[.65rem] text-destructive empty:hidden"
-      : "mr-1 text-[.65rem] text-muted-foreground empty:hidden";
+      ? "mr-1 text-xs text-destructive empty:hidden"
+      : "mr-1 text-xs text-muted-foreground empty:hidden";
   }
   // An action that has never been saved cannot be run: the server takes an id,
   // on purpose, so that everything it runs was written down first.
@@ -655,7 +776,8 @@ function tagChip(tag, { removable = false } = {}) {
   chip.dataset.tagColour = tag.colour || "slate";
   chip.replaceChildren(text(tag.label));
   if (removable) {
-    const remove = el("button", "ml-1 -mr-0.5 cursor-pointer opacity-70 hover:opacity-100", "✕");
+    const remove = el("button", "ml-1 -mr-0.5 inline-flex cursor-pointer items-center opacity-70 hover:opacity-100");
+    remove.append(cross("size-3"));
     remove.type = "button";
     remove.dataset.tagRemove = tag.label;
     remove.setAttribute("aria-label", `Remove the ${tag.label} tag`);
@@ -699,27 +821,44 @@ function fillCardInstances(item, node) {
   }));
 }
 
+// How the page is laid out: by the private network each machine is on, or by the
+// group somebody typed. Only a choice when both would say something.
+let layout = localStorage.getItem("guard.cluster.by") === "group" ? "group" : "network";
+
+const networkOf = (node) => node.cloud?.networks?.[0];
+const typedGroup = (node) => (node.group || "").trim();
+
 // The /cluster page: one card per machine, the stored commands laid out to
 // run. The status fields reuse the row's data attributes, so the writers
 // below serve both surfaces; what a card does not have is any input, which
-// is why the typing()/dirty guards above never apply to it.
+// is why nothing here waits for somebody to stop typing.
 function renderCards() {
   const host = qs("[data-cluster-cards]");
   const template = qs("[data-cluster-card-template]");
   if (!host || !template) return;
+  // The one thing on a card a redraw can take away is a selection: somebody
+  // halfway through copying a line out of a command's output.
+  const selection = getSelection();
+  if (selection && !selection.isCollapsed && host.contains(selection.anchorNode)) {
+    owed = true;
+    return;
+  }
 
-  // Laid out by group, because that is how somebody holds a fleet in their
-  // head: "the VPC-1 boxes", not "the twenty machines". A wall of cards in id
-  // order is a wall you have to read to navigate; the same wall under three
-  // headings is one you can skip past.
+  // Laid out by where the machines are, because that is how somebody holds a
+  // fleet in their head: "the Sydney network", not "the twenty machines". A wall
+  // of rows in id order is one you have to read to navigate; the same wall under
+  // three headings is one you can skip past.
+  const byNetwork = settleLayout();
   const sections = [];
-  for (const [group, members] of groupNodes(nodes)) {
-    sections.push(groupHeading(group, members));
+  for (const section of sectionsOf(nodes, byNetwork)) {
+    const block = el("section", "space-y-3");
+    block.append(sectionHeading(section));
     // One list per group, full width: rows divided by a line, so twenty
     // machines are twenty lines rather than ten cards and a scroll.
     const list = el("div", "divide-y divide-border overflow-hidden rounded-xl border border-border");
-    list.append(...members.map((node) => cardFor(template, node)));
-    sections.push(list);
+    list.append(...section.members.map((node) => cardFor(template, node)));
+    block.append(list);
+    sections.push(block);
   }
   host.replaceChildren(...sections);
   const empty = qs("[data-cluster-cards-empty]");
@@ -727,39 +866,77 @@ function renderCards() {
   fillGroupSuggestions();
 }
 
-// Grouped, named groups first and alphabetically, "Ungrouped" last — a machine
-// nobody has filed yet belongs at the bottom rather than jumping the queue on
-// an empty string.
-function groupNodes(list) {
-  const groups = new Map();
-  for (const node of list) {
-    const key = (node.group || "").trim();
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(node);
+// The switch between the two, shown only while there is something to switch to:
+// a machine on a network that somebody has also put in a group.
+function settleLayout() {
+  const both = nodes.some((node) => networkOf(node) && typedGroup(node));
+  const control = qs("[data-cluster-by]");
+  if (control) {
+    control.hidden = !both;
+    for (const button of qsa("[data-by]", control)) button.setAttribute("aria-pressed", String(button.dataset.by === layout));
   }
-  return [...groups.entries()].sort(([a], [b]) => {
-    if (!a) return 1;
-    if (!b) return -1;
-    return a.localeCompare(b);
-  });
+  return !both || layout === "network";
+}
+
+// The networks first, by name, then the groups somebody typed, for the machines
+// that are on none. What is in neither is last: a machine nobody has filed yet
+// belongs at the bottom rather than jumping the queue on an empty string.
+//
+// A machine on two networks is under the first the provider lists, and says both
+// when it is opened. Two rows for one machine is two of everything.
+function sectionsOf(list, byNetwork) {
+  const sections = new Map();
+  for (const node of list) {
+    const network = byNetwork ? networkOf(node) : null;
+    const group = network ? "" : typedGroup(node);
+    const key = network ? `vpc/${node.provider_account_id}/${network.id}` : `group/${group}`;
+    if (!sections.has(key)) sections.set(key, { network, account: node.cloud?.account, title: network?.name || group, members: [] });
+    sections.get(key).members.push(node);
+  }
+  const found = [...sections.values()];
+  for (const section of found) {
+    if (!section.title) section.title = found.some((other) => other.network) ? "No private network" : "Ungrouped";
+  }
+  const rank = (section) => (section.network ? 0 : typedGroup(section.members[0]) ? 1 : 2);
+  return found.sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
 }
 
 // One line per group: what it is, how many machines, and how they are doing.
 // The count of what is *wrong* leads, because a heading that says "6 machines"
 // and a heading that says "6 machines · 1 down" are read differently from
 // across a room.
-function groupHeading(group, members) {
+function sectionHeading({ title, network, account, members }) {
   const row = el("div", "flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border pb-2");
   const states = members.map((node) => powerStatus(node).state);
   const running = states.filter((state) => state === "running").length;
   const stopped = states.filter((state) => state === "stopped").length;
+  const missing = states.filter((state) => state === "missing").length;
   const unlinked = states.filter((state) => state === "unlinked").length;
-  row.append(el("h2", "text-sm font-semibold tracking-tight", group || "Ungrouped"));
+  row.append(el("h2", "text-sm font-semibold tracking-tight", title));
+  if (network) {
+    // The account only when there are two to tell apart: both may have a network
+    // of the same name.
+    const several = new Set(nodes.map((node) => node.cloud?.account).filter(Boolean)).size > 1;
+    const where = el("span", "font-mono text-xs text-muted-foreground",
+      [network.subnet, network.region, several ? account : ""].filter(Boolean).join(" · "));
+    where.title = `A private network in ${account}`;
+    row.append(where);
+  }
   row.append(el("span", "text-xs text-muted-foreground",
     `${members.length} machine${members.length === 1 ? "" : "s"}`));
   if (stopped) row.append(el("span", "text-xs font-medium text-destructive", `${stopped} stopped`));
-  if (unlinked) row.append(el("span", "text-xs text-muted-foreground", `${unlinked} not linked`));
+  if (missing) row.append(el("span", "text-xs font-medium text-destructive", `${missing} gone at the provider`));
+  if (unlinked && unlinked < members.length) row.append(el("span", "text-xs text-muted-foreground", `${unlinked} not linked`));
   if (running === members.length) row.append(el("span", "text-xs text-muted-foreground", "all running"));
+  // The network's own count, so a box somebody added at the provider is one
+  // press away from being watched rather than something to notice is missing.
+  const unwatched = (network?.machines || 0) - members.length;
+  if (unwatched > 0) {
+    const more = el("button", "ml-auto cursor-pointer rounded-sm text-xs font-medium text-foreground underline underline-offset-4 hover:text-nav-current-foreground", `${unwatched} more not watched`);
+    more.type = "button";
+    more.dataset.sheetOpen = "networks";
+    row.append(more);
+  }
   return row;
 }
 
@@ -778,11 +955,12 @@ function fillGroupSuggestions() {
   }));
 }
 
-function cardFor(template, node) {
+function cardFor(template, node, open = opened.has(node.id)) {
   const item = template.content.firstElementChild.cloneNode(true);
   item.dataset.nodeId = node.id;
 
   fillPowerStatus(item, node);
+  for (const said of qsa("[data-node-paused]", item)) said.hidden = node.enabled;
   // The name is the way in to the machine's own page. A link rather than the
   // whole row, because the row is a disclosure — clicking it opens the fold, and
   // a row that navigated instead would take away the quick look.
@@ -810,7 +988,7 @@ function cardFor(template, node) {
   fillTags(item, node.tags);
 
   const actions = node.actions || [];
-  showBody(item, opened.has(node.id));
+  showBody(item, open);
   const actionsHost = qs("[data-card-actions]", item);
   const actionTemplate = qs("[data-card-action-template]");
   actionsHost.replaceChildren(...actions.map((action) => {
@@ -823,8 +1001,8 @@ function cardFor(template, node) {
     if (ranAt) {
       last.textContent = action.last_error ? `${relativeTime(ranAt)} · failed` : `${relativeTime(ranAt)} · ok`;
       last.className = action.last_error
-        ? "shrink-0 text-[.65rem] text-destructive empty:hidden"
-        : "shrink-0 text-[.65rem] text-muted-foreground empty:hidden";
+        ? "shrink-0 text-xs text-destructive empty:hidden"
+        : "shrink-0 text-xs text-muted-foreground empty:hidden";
     }
     // The unattended half, on the card that gets scanned: the cadence, the
     // next fire, and — in the destructive tone, because it is the thing this
@@ -833,8 +1011,8 @@ function cardFor(template, node) {
     if (schedule) {
       schedule.textContent = scheduleLine(action);
       schedule.className = isStale(action)
-        ? "truncate text-[.65rem] text-destructive empty:hidden"
-        : "truncate text-[.65rem] text-muted-foreground empty:hidden";
+        ? "truncate text-xs text-destructive empty:hidden"
+        : "truncate text-xs text-muted-foreground empty:hidden";
     }
     // A machine without a stored login has nothing to run as. The commands
     // still show — they are part of what this machine *is* — but the button
@@ -851,18 +1029,137 @@ function cardFor(template, node) {
   fillCardEnv(item, node);
   fillCardInstances(item, node);
   fillHost(item, node);
-  fillCloudCard(item, node);
+  fillWhere(item, node);
+  if (open) fillFacts(item, node);
+  fillCloudCard(item, node, open);
 
   // The last output survives the three-second redraw: it lives in the
   // outputs map, and the card is rebuilt around it.
+  // What was said about saving its settings belongs with the settings.
   const output = outputs.get(node.id);
-  const pane = qs("[data-node-output]", item);
-  pane.hidden = !output;
-  if (output) {
-    qs("[data-node-output-head]", pane).textContent = output.head;
-    setOutput(qs("[data-node-output-body]", pane), output.body);
-  }
+  drawOutput(qs("[data-node-output]", item), output?.settings && !output.body ? null : output);
   return item;
+}
+
+// The head on its own when there is only something to say: an empty box under
+// "Saved." reads as output that has not arrived.
+function drawOutput(pane, output) {
+  if (!pane) return;
+  pane.hidden = !output;
+  if (!output) return;
+  qs("[data-node-output-head]", pane).textContent = output.head;
+  const body = qs("[data-node-output-body]", pane);
+  body.hidden = !output.body;
+  setOutput(body, output.body);
+}
+
+// Where a machine is, in the row: its public address, its private one, and the
+// firewall group in front of it. In columns where there is room, so a list can be
+// read down; on a line under the name where there is not.
+//
+// The columns are the page's rather than the row's. A page where nothing is
+// linked has none of them, and a machine that is not linked on a page where
+// others are keeps them empty, or its CPU would stand under somebody's address.
+function fillWhere(item, node) {
+  const columns = nodes.some((other) => other.provider_instance_id);
+  const cloud = node.cloud || {};
+  const known = !!node.cloud && !cloud.missing && !!cloud.power_status;
+  const inside = cloud.networks?.map((network) => network.ip).filter(Boolean) || [];
+  if (!inside.length && cloud.private_ip) inside.push(cloud.private_ip);
+  const cells = {
+    public: cloud.public_ip ? [address(cloud.public_ip)] : [],
+    private: inside.slice(0, 1).map(address),
+    firewall: cloud.firewall ? [cloud.firewall.name] : [],
+  };
+  if (inside.length > 1) cells.private.push(` +${inside.length - 1}`);
+  for (const cell of qsa("[data-head-where]", item)) {
+    cell.classList.toggle("xl:flex", columns);
+    const value = qs("[data-value]", cell);
+    const said = cells[cell.dataset.headWhere];
+    value.replaceChildren(...said);
+    // "None" is an answer, and only a provider that was asked can give it.
+    if (!said.length) value.append(known ? "none" : "—");
+    value.classList.toggle("text-muted-foreground", !said.length);
+    cell.title = cell.dataset.headWhere === "firewall" && known
+      ? cloud.firewall ? firewallLine(cloud.firewall) : `No firewall group at ${providerName(node)}`
+      : "";
+  }
+  const line = qs("[data-node-where]", item);
+  if (line) {
+    line.replaceChildren(...[
+      cloud.public_ip && address(cloud.public_ip),
+      inside[0] && address(inside[0]),
+      cloud.firewall && el("span", "truncate font-sans", cloud.firewall.name),
+    ].filter(Boolean));
+  }
+}
+
+const firewallLine = (group) => [group.name, group.rules === undefined ? "" : `${group.rules} rule${group.rules === 1 ? "" : "s"}`].filter(Boolean).join(", ");
+
+// An address is pressed to be copied: what it is for is the next terminal.
+export function address(ip) {
+  const button = el("button", "cursor-pointer truncate rounded-sm font-mono tabular-nums hover:text-nav-current-foreground hover:underline", ip);
+  button.type = "button";
+  button.dataset.copy = ip;
+  button.title = `Copy ${ip}`;
+  return button;
+}
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-copy]");
+  if (!button) return;
+  try {
+    await navigator.clipboard.writeText(button.dataset.copy);
+    button.textContent = "Copied";
+    setTimeout(() => { button.textContent = button.dataset.copy; }, 1200);
+  } catch {
+    // Refused, or a page served without TLS, where there is no clipboard at all.
+    // Selected is one keypress short of copied.
+    getSelection().selectAllChildren(button);
+  }
+});
+
+// Everything the provider says about where a machine is, once it is open: every
+// address, every network, and what stands in front of it.
+function fillFacts(item, node) {
+  const host = qs("[data-cloud-facts]", item);
+  if (!host) return;
+  const cloud = node.cloud;
+  host.hidden = !cloud || !cloud.power_status;
+  if (host.hidden) return;
+  const facts = [];
+  const add = (term, ...said) => facts.push([term, said.filter(Boolean)]);
+  const note = (value) => el("span", "text-muted-foreground", value);
+
+  add("Public address", cloud.public_ip ? address(cloud.public_ip) : note("None"), cloud.public_ipv6 && address(cloud.public_ipv6));
+  for (const network of cloud.networks || []) {
+    add("Private network", network.ip ? address(network.ip) : note("Its address is on its way"),
+      note(`${[network.name, network.subnet].filter(Boolean).join(", ")}, ${network.machines === 1 ? "alone on it" : `with ${network.machines - 1} other${network.machines === 2 ? "" : "s"}`}`));
+  }
+  if (cloud.private_ip) add("Private address", address(cloud.private_ip));
+  else if (!cloud.networks?.length) add("Private network", note("None"));
+  add("Firewall group", cloud.firewall ? firewallLine(cloud.firewall) : note(`None. ${providerName(node)} filters nothing in front of this machine.`));
+
+  const name = [node.name_follows ? "" : node.name, note(nameNote(node))];
+  if (node.name_follows && node.name_was) name.push(nameButton("own", `Use ${node.name_was}`));
+  if (!node.name_follows && cloud.label && cloud.label !== node.name) name.push(nameButton("follow", `Use ${cloud.label}`));
+  add("Name", ...name);
+
+  host.replaceChildren(...facts.map(([term, said]) => {
+    const row = el("div", "min-w-0");
+    row.append(el("dt", "text-xs text-muted-foreground", term));
+    const value = el("dd", "flex min-w-0 flex-wrap items-baseline gap-x-2 text-[.8125rem] leading-[1.25rem] wrap-anywhere");
+    value.append(...said);
+    row.append(value);
+    return row;
+  }));
+}
+
+function nameButton(which, label) {
+  const button = el("button", "cursor-pointer rounded-sm font-medium underline underline-offset-4 hover:text-nav-current-foreground", label);
+  button.type = "button";
+  button.dataset.nameUse = which;
+  return button;
 }
 
 // What the machine says about itself. Hidden entirely when sampling is off,
@@ -884,7 +1181,11 @@ function fillHost(item, node) {
   // fill them in.
   const sampled = !!node.stats_interval_seconds && !!node.ssh_address && !!node.has_password;
   for (const tile of qsa("[data-host-tile]", item)) tile.hidden = !sampled;
-  for (const cell of qsa("[data-head-stat]", item)) cell.classList.toggle("lg:flex", sampled);
+  // The columns are the page's, like the ones about where it is: one machine
+  // without a login must not move every figure on its line sideways.
+  const columns = nodes.some((other) => other.stats_interval_seconds && other.ssh_address && other.has_password);
+  for (const cell of qsa("[data-head-stat]", item)) cell.classList.toggle("lg:flex", columns);
+  for (const cell of qsa("[data-head-value]", item)) cell.textContent = "—";
   if (!sampled) { host.hidden = true; return; }
   host.hidden = false;
 
@@ -936,8 +1237,8 @@ function fillHost(item, node) {
 }
 
 // One of the three machine figures in the row head. A machine that cannot
-// answer loses the column rather than showing a dash: the whole point of the
-// alignment is that a gap means something.
+// answer keeps the column and shows a dash, or every figure after it on the line
+// would sit under somebody else's heading.
 function headStat(item, key, value, detail) {
   const cell = qs(`[data-head-stat="${key}"]`, item);
   if (!cell) return;
@@ -1056,7 +1357,7 @@ function strip(host, history) {
     bar.style.opacity = ok ? "0.65" : "1";
     return bar;
   }));
-  if (!history.length) host.replaceChildren(el("span", "text-[.6rem] text-muted-foreground", "no history"));
+  if (!history.length) host.replaceChildren(el("span", "text-xs text-muted-foreground", "no history"));
 }
 
 function readForm(form) {
@@ -1072,35 +1373,44 @@ function readForm(form) {
   return node;
 }
 
-async function addNode(form) {
-  const status = qs("[data-cluster-status]", form);
-  const node = readForm(form);
-  // A login is proved before the machine is stored, which means this can take a
-  // few seconds — and a form that looks idle while it does is a form somebody
-  // submits twice.
-  status.textContent = node.ssh_address ? "Connecting over SSH…" : "Saving…";
-  const submit = qs("button[type=submit]", form);
-  if (submit) submit.disabled = true;
-  try {
-    await request("/api/cluster", { method: "POST", headers: adminHeaders(), body: JSON.stringify(node) });
+// Adding a machine is a wizard. A login is proved before the machine is stored,
+// so this can take a few seconds, and the button says which of the two it is
+// doing: one that looks idle meanwhile is one somebody presses twice.
+wizard("machine-new", {
+  check(step, form) {
+    const password = qs('[data-node="password"]', form);
+    const address = qs('[data-node="ssh"]', form);
+    if (step === 1 && password.value && !address.value.trim()) {
+      return { control: address, message: "A password needs an address to go with it." };
+    }
+    return null;
+  },
+  async submit(form) {
+    const node = readForm(form);
+    submitLabel("machine-new", node.ssh_address ? "Connecting…" : "Saving…");
+    let saved;
+    try {
+      saved = await request("/api/cluster", { method: "POST", headers: adminHeaders(), body: JSON.stringify(node) });
+    } finally {
+      submitLabel("machine-new", "Add machine");
+    }
     form.reset();
-    status.textContent = `Added ${node.name}. Add any service URLs from Checks.`;
-    await refreshCluster();
-  } catch (failure) {
-    status.textContent = failure.message;
-  } finally {
-    if (submit) submit.disabled = false;
-  }
-}
+    closeWizard("machine-new");
+    adopt(saved);
+  },
+});
 
 async function updateNode(id, changes) {
   const node = nodes.find((item) => String(item.id) === String(id));
   if (!node) return;
-  await request(`/api/cluster/${id}`, {
+  const saved = await request(`/api/cluster/${id}`, {
     method: "PUT",
     headers: adminHeaders(),
     body: JSON.stringify({
       name: node.name,
+      // Sent with it, always: a name that is not the stored one reads as typed
+      // by somebody, and one the provider changed a second ago is not.
+      name_follows: node.name_follows,
       domain: node.domain || "",
       internal_url: node.internal_url || "",
       health_path: node.health_path || "",
@@ -1109,6 +1419,9 @@ async function updateNode(id, changes) {
       enabled: node.enabled,
       locked: node.locked,
       interval_seconds: node.interval_seconds,
+      // Zero is an answer here, not a gap: it means "do not sample". Left out,
+      // locking a machine turned its CPU, memory and disk readings off.
+      stats_interval_seconds: node.stats_interval_seconds || 0,
       // Always sent, because the store writes both columns on every save:
       // left out, pausing a machine would quietly strip its labels and drop it
       // out of its group.
@@ -1122,11 +1435,10 @@ async function updateNode(id, changes) {
       ...changes,
     }),
   });
-  // The fleet just changed, so what is stored is wrong: dropped rather than
-  // drawn for a frame before the refetch corrects it.
-  forget("cluster.fleet");
-  forget("cluster.nodes");
-  await refreshCluster();
+  // Now and not before: until the server has said yes, what was typed is the only
+  // copy of it, and an address it could not connect to is one to correct rather
+  // than one to type again.
+  adopt(saved, { settled: true });
 }
 
 // Save the panel: the addresses, the login, and the password only if somebody
@@ -1144,12 +1456,12 @@ async function saveDetail(panel) {
     stats_interval_seconds: Number(field("stats_interval")) || 0,
     tags: readTags(panel),
   };
+  const node = nodes.find((candidate) => String(candidate.id) === id);
+  if (node?.provider_instance_id) changes.name_follows = qs("[data-name-follow]", panel).checked;
+  if (!changes.name_follows) changes.name = field("name");
+  if (!changes.name_follows && !changes.name) throw new Error("Give the machine a name.");
   const password = qs("[data-node-password]", panel);
   if (password.dataset.changed) changes.password = password.value;
-  // Cleared before the write, not after: the refresh that follows redraws the
-  // panel, and a panel still marked dirty would skip its own redraw and go on
-  // showing what was typed rather than what was stored.
-  dirty.delete(Number(id));
   if (changes.ssh_address && changes.password !== undefined) say(panel, "Connecting over SSH…");
   await updateNode(id, changes);
   say(panel, "Saved.");
@@ -1182,9 +1494,9 @@ async function saveActions(panel) {
   if (node) {
     node.actions = saved;
     fillActions(panel, node);
+    publish(id);
   }
   say(panel, "Saved.");
-  await refreshCluster();
 }
 
 // Run one stored action, or test the connection. Both come back as the same
@@ -1238,12 +1550,12 @@ async function runHistory(card, id) {
 }
 
 function show(panel, id, head, body) {
-  outputs.set(id, { head, body });
-  const pane = qs("[data-node-output]", panel);
-  if (!pane) return;
-  pane.hidden = false;
-  qs("[data-node-output-head]", pane).textContent = head;
-  setOutput(qs("[data-node-output-body]", pane), body);
+  const output = { head, body, settings: Boolean(panel.closest("[data-node-row]")) };
+  outputs.set(id, output);
+  // A save draws the row again, and what it has to say belongs on the new one.
+  const live = panel.isConnected ? panel
+    : qs(`[data-cluster-rows] [data-node-id="${id}"], [data-cluster-cards] [data-node-id="${id}"], [data-machine-card] [data-node-id="${id}"]`);
+  if (live) drawOutput(qs("[data-node-output]", live), output);
 }
 
 // Whatever a panel has to say goes on its own output pane rather than the
@@ -1285,14 +1597,9 @@ async function deleteNode(id) {
   expanded.delete(Number(id));
   dirty.delete(Number(id));
   outputs.delete(Number(id));
-  await refreshCluster();
+  nodes = nodes.filter((item) => item !== node);
+  publish(node.id);
 }
-
-document.addEventListener("submit", (event) => {
-  if (!event.target.matches("[data-cluster-form]")) return;
-  event.preventDefault();
-  addNode(event.target);
-});
 
 // Enter in the tag box adds the tag. Typing a word and pressing return is
 // what everybody does to a field like this, and the alternative is a trip to
@@ -1322,7 +1629,41 @@ document.addEventListener("change", (event) => {
   }
 });
 
+// Whose name a machine carries, from the machine itself.
+async function useName(id, which) {
+  const node = nodes.find((candidate) => candidate.id === id);
+  if (!node) return;
+  await updateNode(id, which === "follow" ? { name_follows: true } : { name: node.name_was, name_follows: false });
+}
+
+document.addEventListener("change", (event) => {
+  const follow = event.target.closest?.("[data-name-follow]");
+  if (!follow) return;
+  const panel = follow.closest("[data-node-detail]");
+  const node = nodes.find((candidate) => String(candidate.id) === panel.closest("[data-node-id]").dataset.nodeId);
+  if (!node) return;
+  settleName(panel, node);
+  if (!follow.checked) qs('[data-node-field="name"]', panel).select();
+});
+
 document.addEventListener("click", (event) => {
+  const by = event.target.closest("[data-cluster-by] [data-by]");
+  if (by) {
+    layout = by.dataset.by;
+    localStorage.setItem("guard.cluster.by", layout);
+    render();
+    return;
+  }
+  const use = event.target.closest("[data-name-use]");
+  if (use) {
+    use.disabled = true;
+    useName(Number(use.closest("[data-node-id]").dataset.nodeId), use.dataset.nameUse).catch((failure) => {
+      use.disabled = false;
+      reportOn(use)(failure);
+    });
+    return;
+  }
+
   // Ask one machine now rather than waiting out its cadence. No confirmation:
   // it is a fixed read-only command that changes nothing, which is the same
   // reason it is allowed on a locked machine.
@@ -1373,6 +1714,13 @@ document.addEventListener("click", (event) => {
     const open = opened.delete(id) ? false : (opened.add(id), true);
     rememberOpened();
     showBody(card, open);
+    // Filled on the way open rather than on every row of every redraw, and the
+    // transfer behind it is a request to the provider.
+    const node = nodes.find((candidate) => candidate.id === id);
+    if (open && node) {
+      fillFacts(card, node);
+      fillCloudCard(card, node, true);
+    }
     return;
   }
 
@@ -1415,6 +1763,18 @@ document.addEventListener("click", (event) => {
     return;
   }
 
+  const pause = event.target.closest("[data-node-pause]");
+  if (pause) {
+    const { nodeId } = pause.closest("[data-node-id]").dataset;
+    const node = nodes.find((candidate) => String(candidate.id) === nodeId);
+    pause.disabled = true;
+    updateNode(nodeId, { enabled: !node?.enabled }).catch((failure) => {
+      pause.disabled = false;
+      reportOn(pause)(failure);
+    });
+    return;
+  }
+
   const copy = event.target.closest("[data-node-duplicate]");
   if (copy) {
     duplicateNode(copy.closest("[data-node-id]").dataset.nodeId).catch(reportOn(copy));
@@ -1439,7 +1799,7 @@ async function duplicateNode(id) {
   // Opened straight away, because a copy is not finished: it is paused, it has
   // no login, and it is pointing at the machine it was copied from.
   expanded.add(copied.id);
-  await refreshCluster();
+  adopt(copied);
   const status = qs("[data-cluster-status]");
   if (status) {
     status.textContent = `Copied ${node?.name || "that machine"} to ${copied.name}. It is paused, and it has no login yet.`;
@@ -1574,8 +1934,13 @@ export function ask({ title, body, detail = "", confirm: label = "Confirm", phra
   ok.disabled = !!phrase;
   input.oninput = () => { ok.disabled = input.value.trim() !== phrase; };
 
+  // A dialog keeps the last answer it was given, and dismissing one with Escape
+  // gives it none — so without this, confirming anything once made Escape mean
+  // "yes" to the next question, whatever that was.
+  dialog.returnValue = "";
   dialog.showModal();
   if (phrase) input.focus();
+  else qs("[data-confirm-cancel]", dialog)?.focus();
   return new Promise((resolve) => {
     dialog.addEventListener("close", () => {
       // returnValue is the value of the button that submitted the form, and is
@@ -1625,8 +1990,8 @@ function fillEnv(panel, node) {
         injected ? `on the machine ${relativeTime(injected)}` : "never injected",
       ].filter(Boolean).join(" · ");
     line.className = envPending(state)
-      ? "text-[.65rem] text-warning empty:hidden"
-      : "text-[.65rem] text-muted-foreground empty:hidden";
+      ? "text-xs text-warning empty:hidden"
+      : "text-xs text-muted-foreground empty:hidden";
   }
   // Loaded once per open row and then left alone: the values are not in the
   // machine list, and refetching under somebody typing would replace the box
@@ -1674,9 +2039,8 @@ async function saveEnv(panel) {
     ? `Not saved: ${answer.skipped.map((line) => `line ${line.line} (${line.reason})`).join(", ")}`
     : "";
   const node = nodes.find((candidate) => candidate.id === id);
-  if (node) node.env = answer.state;
+  if (node) adopt({ ...node, env: answer.state });
   say(panel, `Saved ${answer.vars.length} ${answer.vars.length === 1 ? "variable" : "variables"} — press Inject to put them on the machine.`);
-  forget("cluster");
 }
 
 // Put them on the machine. The request carries a node id and nothing else: the
@@ -1697,9 +2061,8 @@ async function injectEnv(panel, node) {
     headers: adminHeaders(),
     body: JSON.stringify({ node_id: node.id }),
   });
-  node.env = answer.state;
+  adopt({ ...node, env: answer.state });
   show(panel, node.id, `Injected ${answer.count} ${answer.count === 1 ? "variable" : "variables"} — restart a service to pick them up`, answer.output || "");
-  forget("cluster");
 }
 
 // One line on the operational card: what the machine's environment is, and the
@@ -1773,8 +2136,26 @@ export async function refreshMachine() {
       nodes = nodes.filter((candidate) => candidate.id !== node.id).concat(node);
       drawMachine(host, node, cached);
     });
+    noteMachine(nodes.find((node) => node.id === id), false);
   } catch (failure) {
     host.replaceChildren(el("p", "p-4 text-sm text-destructive", failure.message));
+  }
+}
+
+// The bar over the page: which machine this is, and how it is.
+function noteMachine(node, cached) {
+  if (!node) return;
+  const title = qs("[data-machine-name]");
+  if (title) title.textContent = node.name;
+  const note = qs("[data-machine-note]");
+  if (note) {
+    const power = powerStatus(node).label;
+    note.textContent = [
+      networkOf(node)?.name || typedGroup(node),
+      power,
+      node.locked ? "locked" : "",
+      cached ? "from your last visit" : "",
+    ].filter(Boolean).join(" · ");
   }
 }
 
@@ -1786,10 +2167,9 @@ function drawMachine(host, node, cached) {
   // thing a three-second refresh must not do.
   if (host.dataset.drawn === String(node.id) && (typing() || dirty.size)) return;
 
-  const card = cardFor(template, node);
   // Always open. A page about one machine that starts folded is a page that makes
   // you click to see what you came for.
-  qs("[data-card-body]", card).hidden = false;
+  const card = cardFor(template, node, true);
   const toggle = qs("[data-card-toggle]", card);
   if (toggle) toggle.hidden = true;
   const head = qs("[data-card-head]", card);
@@ -1797,18 +2177,7 @@ function drawMachine(host, node, cached) {
   host.replaceChildren(card);
   host.dataset.drawn = String(node.id);
 
-  const title = qs("[data-machine-name]");
-  if (title) title.textContent = node.name;
-  const note = qs("[data-machine-note]");
-  if (note) {
-    const power = powerStatus(node).label;
-    note.textContent = [
-      node.group || "Ungrouped",
-      power,
-      node.locked ? "locked" : "",
-      cached ? "from your last visit" : "",
-    ].filter(Boolean).join(" · ");
-  }
+  noteMachine(node, cached);
   const hint = qs("[data-machine-hint]");
   if (hint) {
     hint.textContent = node.locked

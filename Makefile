@@ -1,4 +1,4 @@
-.PHONY: all generate apis wasm vault run dev seed test clean css
+.PHONY: all generate apis jobs wasm vault run dev seed test clean css
 
 MODULE := github.com/hushkey-app/guard
 
@@ -27,7 +27,7 @@ all: wasm
 vault:
 	go build $(STAMP) -o guard-vault ./cmd/vault
 
-generate: apis
+generate: apis jobs
 	go run github.com/mirairoad/howl-go/core/cmd/fsroutes -module $(MODULE)/client/pages
 	go tool templ generate
 
@@ -41,6 +41,12 @@ apis:
 	go run github.com/mirairoad/howl-go/core/cmd/fsapis \
 		-dir server/apis -module $(MODULE)/server/apis \
 		-client client/api/api_gen.go -client-pkg apiclient
+
+# Job tree -> the table main.go hands the queue. One *.job.go per job, and a file
+# this has not seen is a job that never runs.
+jobs:
+	go run github.com/mirairoad/howl-go/core/cmd/fsjobs \
+		-dir server/jobs -module $(MODULE)/server/jobs
 
 run: all
 	./guard
@@ -74,7 +80,7 @@ dev:
 		go run ./dev/vault -addr $(GUARD_VAULT_ADDR) -db $(or $(GUARD_DB_PATH),guard.db) & \
 	fi; \
 	go run github.com/mirairoad/howl-go/core/cmd/howl dev -addr :4318 \
-		-pre "go run github.com/mirairoad/howl-go/core/cmd/fsapis -dir server/apis -module $(MODULE)/server/apis -client client/api/api_gen.go -client-pkg apiclient"
+		-pre "go run github.com/mirairoad/howl-go/core/cmd/fsapis -dir server/apis -module $(MODULE)/server/apis -client client/api/api_gen.go -client-pkg apiclient && go run github.com/mirairoad/howl-go/core/cmd/fsjobs -dir server/jobs -module $(MODULE)/server/jobs"
 
 # The only Node in the project, and the only target that needs it: Tailwind
 # compiling client/styles/app.css into the committed client/public/app.css.
@@ -97,12 +103,15 @@ css:
 		'@source "../public/guard.js";' \
 		'@source "../public/core.js";' \
 		'@source "../public/store.js";' \
+		'@source "../public/changes.js";' \
 		'@source "../public/charts.js";' \
 		'@source "../public/views.js";' \
 		'@source "../public/cluster.js";' \
 		'@source "../public/checks.js";' \
 		'@source "../public/registries.js";' \
+		'@source "../public/retention.js";' \
 		'@source "../public/cloud.js";' \
+		'@source "../public/networks.js";' \
 		'@source "../public/storage.js";' \
 		'@source "../public/members.js";' \
 		'@source "../public/alerts.js";' \
@@ -110,8 +119,16 @@ css:
 		'@source "../public/config.js";' \
 		'@source "../public/backup.js";' \
 		'@source "../public/deploys.js";' \
+		'@source "../public/compose.js";' \
+		'@source "../public/rollback.js";' \
+		'@source "../public/sheet.js";' \
+		'@source "../public/wizard.js";' \
 		'@source "../public/editor.js";' \
 		'@source "../public/analytics.js";' \
+		'@source "../public/answer.js";' \
+		'@source "../public/ask.js";' \
+		'@source "../public/assistant.js";' \
+		'@source "../public/findings.js";' \
 		"@source \"$$SHADCN_TEMPL_PATH/components/**/*.templ\";" \
 		> client/styles/app.sources.css
 	.howl/tailwind/node_modules/.bin/tailwindcss -i client/styles/app.css -o client/public/app.css --minify
@@ -122,11 +139,23 @@ test: generate
 	@# than eyeballing: what it draws, when it stays quiet, and what a cold
 	@# tab starts with.
 	@node client/public/store_test.mjs
+	@# What makes an open page read something again, and what makes it wait.
+	@node client/public/changes_test.mjs
 	@# The compose editor's tokeniser and its two line transforms. A docker
 	@# compose file carries both constructs that break a naive YAML
 	@# highlighter — a value with a colon in it, and a shell script inside a
 	@# block scalar — so what it decides a line is gets asserted.
 	@node client/public/editor_test.mjs
+	@# What the template wizard says about a compose file, held to the same
+	@# cases as the Go that reads it on save.
+	@node client/public/compose_test.mjs
+	@# Which rows of the deploy history are a way back, and for which machines.
+	@node client/public/rollback_test.mjs
+	@# What the assistant's words may become on the page: text, and links to this
+	@# guard and nowhere else.
+	@node client/public/answer_test.mjs
+	@# The sentence under a panel, and the colours that tell its lines apart.
+	@node client/public/charts_test.mjs
 	@# Every client module has to link. `node --check` parses one file and
 	@# resolves no imports, so it cannot see a top-level declaration colliding
 	@# with an imported name — which is not a shadow but a SyntaxError, and

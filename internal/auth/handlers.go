@@ -32,7 +32,7 @@ var loginMessages = map[string]string{
 	errCancelled:  "That sign-in was cancelled.",
 	errExpired:    "That sign-in expired before it finished. Try again.",
 	errFailed:     "That sign-in could not be completed. Try again.",
-	errForbidden:  "That address is not on the members list for this instance.",
+	errForbidden:  "That account has not been invited. Ask an admin of this instance to invite its address, or sign in with the one that was.",
 	errUnverified: "The provider has not verified that email address.",
 	errSignedOut:  "You are signed out.",
 }
@@ -148,7 +148,7 @@ func (s *Service) callbackHandler(w http.ResponseWriter, r *http.Request) {
 		// Logged at info with the address: an instance somebody is trying to
 		// get into should say who, and this is the line an admin reads before
 		// adding them to the list.
-		slog.Info("sign-in refused — not a member",
+		slog.Info("sign-in refused — not invited",
 			slog.String("email", identity.Email), slog.String("provider", identity.Provider))
 		s.toLogin(w, r, errForbidden, pending.Next)
 		return
@@ -157,7 +157,7 @@ func (s *Service) callbackHandler(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, errFailed, "store the session", err)
 		return
 	}
-	if err := s.store.MarkMemberSeen(identity.Email, identity.Provider, identity.Name); err != nil {
+	if err := s.store.MarkMemberSeen(identity.Email, identity.Provider, identity.Name, identity.Picture); err != nil {
 		// Decoration for the members page. It is not worth failing a sign-in
 		// that has otherwise entirely succeeded.
 		slog.Warn("could not record the sign-in", slog.Any("err", err))

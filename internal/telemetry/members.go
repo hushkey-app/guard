@@ -30,10 +30,20 @@ CREATE TABLE IF NOT EXISTS auth_members (
   provider TEXT NOT NULL DEFAULT '',
   added_by TEXT NOT NULL DEFAULT '',
   added_at_ns INTEGER NOT NULL,
-  last_seen_ns INTEGER NOT NULL DEFAULT 0
+  last_seen_ns INTEGER NOT NULL DEFAULT 0,
+  picture TEXT NOT NULL DEFAULT ''
 );`
 	if _, err := db.Exec(schema); err != nil {
 		return fmt.Errorf("migrate members: %w", err)
+	}
+	columns, err := tableColumns(db, "auth_members")
+	if err != nil {
+		return fmt.Errorf("read auth_members columns: %w", err)
+	}
+	if !contains(columns, "picture") {
+		if _, err := db.Exec(`ALTER TABLE auth_members ADD COLUMN picture TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("add auth_members.picture: %w", err)
+		}
 	}
 	return nil
 }
@@ -41,7 +51,7 @@ CREATE TABLE IF NOT EXISTS auth_members (
 // Members lists everyone on the list, admins first and then alphabetically —
 // the order somebody reads it in when the question is "who can get in".
 func (s *Store) Members() ([]model.Member, error) {
-	rows, err := s.rdb.Query(`SELECT email, role, name, provider, added_by, added_at_ns, last_seen_ns
+	rows, err := s.rdb.Query(`SELECT email, role, name, provider, picture, added_by, added_at_ns, last_seen_ns
 FROM auth_members ORDER BY role = 'admin' DESC, email`)
 	if err != nil {
 		return nil, err
@@ -60,7 +70,7 @@ FROM auth_members ORDER BY role = 'admin' DESC, email`)
 
 // Member reads one by address, matched the way every address in guard is.
 func (s *Store) Member(email string) (model.Member, error) {
-	row := s.rdb.QueryRow(`SELECT email, role, name, provider, added_by, added_at_ns, last_seen_ns
+	row := s.rdb.QueryRow(`SELECT email, role, name, provider, picture, added_by, added_at_ns, last_seen_ns
 FROM auth_members WHERE email = ?`, model.NormalizeEmail(email))
 	return scanMember(row)
 }
@@ -68,7 +78,7 @@ FROM auth_members WHERE email = ?`, model.NormalizeEmail(email))
 func scanMember(row scanner) (model.Member, error) {
 	var member model.Member
 	var added, seen int64
-	if err := row.Scan(&member.Email, &member.Role, &member.Name, &member.Provider,
+	if err := row.Scan(&member.Email, &member.Role, &member.Name, &member.Provider, &member.Picture,
 		&member.AddedBy, &added, &seen); err != nil {
 		return model.Member{}, err
 	}
@@ -117,16 +127,32 @@ func (s *Store) RemoveMember(email string) error {
 }
 
 // MarkMemberSeen records a sign-in: when, from which provider, and under what
-// name. Nothing depends on it — it is what makes the members page readable
+// name and picture. Nothing depends on it — it is what makes the members page readable
 // rather than a list of addresses somebody typed once and cannot audit.
 //
 // A sign-in by an address that is not in the table (the GUARD_ADMIN_EMAIL
 // owner) updates nothing and is not an error.
-func (s *Store) MarkMemberSeen(email, provider, name string) error {
-	_, err := s.db.Exec(`UPDATE auth_members SET last_seen_ns = ?, provider = ?,
+func (s *Store) MarkMemberSeen(email, provider, name, picture string) error {
+	_, err := s.db.Exec(`UPDATE auth_members SET last_seen_ns = ?, provider = ?, picture = ?,
 name = CASE WHEN ? <> '' THEN ? ELSE name END WHERE email = ?`,
-		time.Now().UTC().UnixNano(), provider, name, name, model.NormalizeEmail(email))
+		time.Now().UTC().UnixNano(), provider, picture, name, name, model.NormalizeEmail(email))
 	return err
+}
+
+// LastSession is the newest sign-in an address has, or sql.ErrNoRows. It is how
+// the members page says anything at all about an address from GUARD_ADMIN_EMAIL,
+// which has no row to remember a name or a date on.
+func (s *Store) LastSession(email string) (model.Session, error) {
+	var session model.Session
+	var created int64
+	err := s.rdb.QueryRow(`SELECT provider, name, picture, created_at_ns FROM auth_sessions
+WHERE email = ? ORDER BY created_at_ns DESC LIMIT 1`, model.NormalizeEmail(email)).
+		Scan(&session.Provider, &session.Name, &session.Picture, &created)
+	if err != nil {
+		return model.Session{}, err
+	}
+	session.CreatedAt = time.Unix(0, created).UTC()
+	return session, nil
 }
 
 // DeleteSessionsFor ends every session belonging to an address, and answers how

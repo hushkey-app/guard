@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/hushkey-app/guard/internal/fleet"
 	"github.com/hushkey-app/guard/internal/telemetry/model"
 	"github.com/hushkey-app/guard/server/apis/cloud"
 	"github.com/hushkey-app/guard/server/apis/store"
@@ -27,15 +28,13 @@ func (i ImportRequest) Validate() error {
 }
 
 // Import turns one instance into a watched machine: the label becomes the
-// name, the public address becomes the address, the provider's tags become
-// guard's, and the link is set as it is created.
+// name and the name follows it from then on, the public address becomes the address, the provider's
+// tags become guard's, and the link is set as it is created.
 //
-// It arrives **paused**, and that is the honest default rather than caution
-// for its own sake. Guard has no idea what this machine serves or where its
-// health endpoint is — the address it can guess is `http://<ip>`, which for
-// most boxes answers nothing at all. Enabling it before somebody types the
-// health path would produce a machine that is red from the moment it appears,
-// which teaches people that red means nothing.
+// It arrives running. It used to arrive paused, from when a machine carried its
+// own health check and one nobody had typed a path for was red from the moment
+// it appeared. A service is checked on the Checks page now, and being paused only
+// meant that a machine given a login never had its CPU, memory or disk read.
 //
 // No login is imported either. There is nothing to import: the provider does
 // not hand out passwords, and a machine here with an unproved login would
@@ -67,12 +66,12 @@ var Import = api.Define(api.Spec[api.None, ImportRequest, model.Node]{
 			return model.Node{}, api.BadRequest("that instance has no address yet — it may still be installing")
 		}
 		node := model.Node{
-			Name: firstOf(instance.Label, instance.Hostname, instance.MainIP),
+			Name: model.ProviderName(firstOf(fleet.Name(instance), instance.MainIP)),
 			// http, because that is what a box answers on before somebody puts
 			// a name and a certificate in front of it. The address is a field
 			// on a form; it is meant to be corrected.
 			Domain:             "http://" + address,
-			Enabled:            false,
+			Enabled:            true,
 			IntervalSeconds:    model.DefaultIntervalSeconds,
 			Tags:               importedTags(instance.Tags),
 			Provider:           model.ProviderVultr,
@@ -86,7 +85,7 @@ var Import = api.Define(api.Spec[api.None, ImportRequest, model.Node]{
 		slog.Info("cloud instance imported",
 			slog.Int64("node", saved.ID), slog.String("name", saved.Name),
 			slog.Int64("account", r.Body.AccountID), slog.String("instance", instance.ID))
-		return saved, nil
+		return joined(r.Context(), saved, instance)
 	},
 })
 

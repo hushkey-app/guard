@@ -9,7 +9,34 @@
 // console. Reading is therefore exactly as privileged as writing.
 package config
 
-import "github.com/hushkey-app/guard/internal/config"
+import (
+	"context"
+
+	"github.com/hushkey-app/guard/internal/config"
+	"github.com/hushkey-app/guard/server/apis/signin"
+)
+
+// superAdmin is the one setting not every admin may change.
+const superAdmin = "GUARD_ADMIN_EMAIL"
+
+const onlyTheSuperAdmin = "Only the super admin can change who the super admin is."
+
+// seenBy marks the row this person cannot change, so the page draws it as
+// something to read. The refusal is Update's; this is the half of the rule that
+// is visible.
+func seenBy(ctx context.Context, state config.State) config.State {
+	if signin.MayNameSuperAdmin(ctx) {
+		return state
+	}
+	for _, group := range state.Groups {
+		for i := range group.Values {
+			if group.Values[i].Name == superAdmin {
+				group.Values[i].Locked = onlyTheSuperAdmin
+			}
+		}
+	}
+	return state
+}
 
 var current *config.Set
 

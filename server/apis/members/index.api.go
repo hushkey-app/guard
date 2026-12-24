@@ -8,7 +8,7 @@ import (
 	"github.com/mirairoad/howl-go/core/api"
 )
 
-// Roster is the members page: who may sign in, and the context needed to draw
+// Roster is the members page: who has been invited, and the context needed to draw
 // the page honestly.
 //
 // Enabled is part of the answer because the list is worth keeping either way. A
@@ -19,8 +19,16 @@ type Roster struct {
 	// Enabled is false when no provider is configured — the list is stored and
 	// enforced by nothing yet.
 	Enabled bool `json:"enabled"`
-	// Members is the environment's admins first, then the stored list.
+	// Members is the super admin first, then any other address the environment
+	// names, then everybody invited.
 	Members []model.Member `json:"members"`
+	// SuperAdmin is false on an instance that names nobody, which the page says:
+	// everybody here can then be removed by somebody else.
+	SuperAdmin bool `json:"super_admin"`
+	// LoginURL is where an invitation points, empty when guard has not been told
+	// its own address, and Providers are the accounts it can be answered with.
+	LoginURL  string                `json:"login_url,omitempty"`
+	Providers []model.LoginProvider `json:"providers"`
 	// You is the signed-in person, so the page can mark their own row and
 	// refuse to offer them the button that locks them out. Empty when nobody
 	// signed in, which is every request on an instance without sign-in.
@@ -48,13 +56,25 @@ var List = api.Define(api.Spec[api.None, api.None, Roster]{
 			byEmail[admin.Email] = true
 		}
 		list := make([]model.Member, 0, len(fixed)+len(stored))
-		list = append(list, fixed...)
+		for _, person := range fixed {
+			// Never a row, so what is known about them is what their newest
+			// sign-in said.
+			if last, err := store.Get().LastSession(person.Email); err == nil {
+				person.Name, person.Provider, person.Picture = last.Name, last.Provider, last.Picture
+				person.LastSeen = &last.CreatedAt
+			}
+			list = append(list, person)
+		}
 		for _, member := range stored {
 			if byEmail[member.Email] {
 				continue
 			}
 			list = append(list, member)
 		}
-		return Roster{Enabled: signin.Enabled(), Members: list, You: auth.Viewer(r.Context())}, nil
+		return Roster{
+			Enabled: signin.Enabled(), SuperAdmin: len(fixed) > 0,
+			LoginURL: signin.LoginURL(), Providers: signin.Providers(),
+			Members: list, You: auth.Viewer(r.Context()),
+		}, nil
 	},
 })

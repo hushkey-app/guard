@@ -32,6 +32,9 @@ const PREFIX = "guard.store.";
 const state = new Map();
 const listeners = new Map();
 const inflight = new Map();
+// How many times each key has been forgotten: what tells a late answer that it is
+// late.
+const forgotten = new Map();
 // What is currently on screen, per key: the exact value a renderer was last
 // handed. It is the difference between "this page has already drawn this" and
 // "this page has never drawn anything", which the store cannot otherwise tell —
@@ -155,10 +158,15 @@ export async function ensure(key, load, render) {
   }
   let request = inflight.get(key);
   if (!request) {
-    request = load().finally(() => inflight.delete(key));
+    request = load().finally(() => { if (inflight.get(key) === request) inflight.delete(key); });
     inflight.set(key, request);
   }
+  const asked = forgotten.get(key);
   const fresh = await request;
+  // Forgotten while it was on its way: this is the answer from before whatever
+  // was saved, and drawing it would put the old row back on screen. Whoever
+  // forgot the key asks again, and that answer is the one to keep.
+  if (forgotten.get(key) !== asked) return fresh;
   const changed = set(key, fresh);
   // Draw again only if there is something new to draw, or if nothing was drawn
   // from memory. A page that navigated back to an unchanged answer never
@@ -183,8 +191,16 @@ export function screenCleared() {
   rendered.clear();
 }
 
-/** Drop a key — used when something makes the stored value plainly wrong. */
+/**
+ * Drop a key — used when something makes the stored value plainly wrong.
+ *
+ * An answer already on its way is dropped with it. It was asked for before the
+ * change that made this value wrong, so a caller who saves and then asks again
+ * must not be handed it.
+ */
 export function forget(key) {
+  inflight.delete(key);
+  forgotten.set(key, (forgotten.get(key) || 0) + 1);
   state.delete(key);
   rendered.delete(key);
   try {
@@ -202,6 +218,8 @@ export function forget(key) {
  * knows the names of.
  */
 export function forgetAll() {
+  // One already on its way is an answer from the instance that is gone.
+  for (const key of [...inflight.keys()]) forget(key);
   state.clear();
   rendered.clear();
   try {

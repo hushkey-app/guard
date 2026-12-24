@@ -43,8 +43,8 @@ templ configRow() {
 			<div class="flex flex-wrap items-baseline gap-2">
 				<label data-config-label class="text-sm font-medium"></label>
 				<code data-config-name class="font-mono text-xs text-muted-foreground"></code>
-				<span data-config-source class="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"></span>
-				<span data-config-pending hidden class="rounded-full border border-border px-2 py-0.5 text-[11px] text-warning">
+				<span data-config-source class="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground"></span>
+				<span data-config-pending hidden class="rounded-full border border-border px-2 py-0.5 text-xs text-warning">
 					saved · restart to apply
 				</span>
 			</div>
@@ -84,7 +84,7 @@ templ configRow() {
 			<!-- What a filled-in value looks like, under the box where it is read
 			     as a shape rather than as a sentence. Removed by config.js on the
 			     rows that have none, so it never leaves an empty line. -->
-			<p data-config-example hidden class="font-mono text-[11px] text-muted-foreground">
+			<p data-config-example hidden class="font-mono text-xs text-muted-foreground">
 				<span class="not-italic text-muted-foreground/70">e.g.</span>
 				<span data-config-example-value></span>
 			</p>
@@ -92,4 +92,3 @@ templ configRow() {
 		</div>
 	</template>
 }
-

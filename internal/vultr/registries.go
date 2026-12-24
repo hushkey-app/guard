@@ -403,8 +403,11 @@ func (c *Client) harbor(ctx context.Context, reg Registry, token, method, path s
 	}
 	defer response.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(response.Body, 4<<20))
+	if response.StatusCode == http.StatusNotFound {
+		return ErrNotFound
+	}
 	if response.StatusCode >= 300 {
-		return fmt.Errorf("the registry answered %s: %s", response.Status, condense(body))
+		return answered("the registry", response.Status, body)
 	}
 	if out == nil {
 		return nil
@@ -430,6 +433,9 @@ func (c *Client) harborManifest(ctx context.Context, reg Registry, token, repo, 
 	}
 	defer response.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(response.Body, 4<<20))
+	if response.StatusCode == http.StatusNotFound {
+		return "", ErrNotFound
+	}
 	if response.StatusCode >= 300 {
 		return "", fmt.Errorf("the registry answered %s for %s:%s", response.Status, repo, tag)
 	}

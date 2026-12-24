@@ -3,6 +3,7 @@ package components
 import (
 	"github.com/axadrn/shadcn-templ/v2/components/button"
 	"github.com/axadrn/shadcn-templ/v2/components/card"
+	"github.com/axadrn/shadcn-templ/v2/components/input"
 	"github.com/axadrn/shadcn-templ/v2/components/table"
 	"github.com/hushkey-app/guard/client/ui"
 )
@@ -18,17 +19,21 @@ import (
 // pretending otherwise would just mean the tab stays open.
 templ StorageActions() {
 	@button.Button(button.Props{
+		Type:       button.TypeButton,
 		Variant:    button.VariantOutline,
 		Size:       button.SizeSm,
 		Attributes: templ.Attributes{"data-storage-refresh": true},
 	}) {
-		Refresh
+		@ui.Icon("refresh", "size-4")
+		@ActionLabel("Refresh")
 	}
 	@button.Button(button.Props{
+		Type:       button.TypeButton,
 		Size:       button.SizeSm,
 		Attributes: templ.Attributes{"data-storage-new": true},
 	}) {
-		New storage
+		@ui.Icon("plus", "size-4")
+		@ActionLabel("New storage")
 	}
 }
 
@@ -44,11 +49,11 @@ templ StoragePanel() {
 		     buttons are behind the fold. -->
 		<section data-storage-rows class="space-y-8"></section>
 		<div data-storage-empty hidden>
-			@ui.Empty("No object storage on any stored account. Add one with New storage, or add an account key under Settings → Cloud.")
+			@ui.Empty("No object storage on any stored account. Order some with New storage, or add an account under Settings, Cloud accounts.")
 		</div>
-		@storageCreate()
 		@storageBrowser()
 	</div>
+	@storageCreate()
 	@storageCardTemplate()
 }
 
@@ -69,7 +74,8 @@ templ storageBrowser() {
 					Size:       button.SizeSm,
 					Attributes: templ.Attributes{"data-storage-browse-close": true},
 				}) {
-					← Storage
+					@ui.Icon("back", "size-4")
+					Storage
 				}
 				<h2 class="min-w-0 text-lg font-semibold tracking-tight">
 					<span data-browse-title class="truncate"></span>
@@ -81,11 +87,12 @@ templ storageBrowser() {
 				Size:       button.SizeSm,
 				Attributes: templ.Attributes{"data-browse-refresh": true},
 			}) {
+				@ui.Icon("refresh", "size-4")
 				Refresh
 			}
 		</div>
-		// The breadcrumb is the only way back up a prefix, so it is a row of
-		// buttons rather than text: every level above this one is one press.
+		<!-- The breadcrumb is the only way back up a prefix, so it is a row of
+		     buttons rather than text: every level above this one is one press. -->
 		<nav data-browse-path class="flex flex-wrap items-center gap-1 text-sm text-muted-foreground"></nav>
 		<p data-browse-status class="hidden rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"></p>
 		@card.Card(card.Props{Class: "gap-0 py-0"}) {
@@ -98,8 +105,7 @@ templ storageBrowser() {
 			@button.Button(button.Props{
 				Variant:    button.VariantOutline,
 				Size:       button.SizeSm,
-				Class:      "hidden",
-				Attributes: templ.Attributes{"data-browse-more": true},
+				Attributes: templ.Attributes{"hidden": true, "data-browse-more": true},
 			}) {
 				Load more
 			}
@@ -107,71 +113,43 @@ templ storageBrowser() {
 	</section>
 }
 
-// storageCreate is the ordering form, folded away until asked for: this is a
-// page people open to read a key far more often than to buy a bucket, and the
-// button that bills is not the one that should be under the cursor.
+// storageCreate orders object storage. It spends money, so the last step says what
+// it will cost and the button names what is being bought: that sentence is the
+// confirmation, and there is no second one after it.
 templ storageCreate() {
-	<div data-storage-form hidden>
-		@card.Card() {
-			@card.Header() {
-				@card.Title() {
-					New object storage
-				}
-				@card.Description() {
-					Billed from the moment the provider accepts it, until it is deleted.
-				}
+	@Wizard(WizardProps{
+		SheetProps: SheetProps{Name: "storage-new", Title: "New object storage"},
+		Steps: []WizardStep{
+			{"Where", "Which account pays for it, and where the objects live."},
+			{"What", "What to call it, and what it costs."},
+		},
+		Submit: "Create storage",
+	}) {
+		@WizardPanel(0, "space-y-5") {
+			@Labelled("storage-account", "Account", "") {
+				@NativeSelect("storage-account", templ.Attributes{"data-storage-account": true, "data-wizard-focus": true})
 			}
-			@card.Content(card.ContentProps{Class: "space-y-4"}) {
-				<div class="grid gap-4 sm:grid-cols-3">
-					<label class="grid gap-1.5 text-xs text-muted-foreground">
-						Account
-						<span class="relative flex items-center">
-							<select data-storage-account class="cn-native-select text-sm text-foreground [&_option]:bg-popover [&_option]:text-popover-foreground"></select>
-							@ui.Chevron()
-						</span>
-					</label>
-					<label class="grid gap-1.5 text-xs text-muted-foreground">
-						Region
-						<span class="relative flex items-center">
-							<select data-storage-region class="cn-native-select text-sm text-foreground [&_option]:bg-popover [&_option]:text-popover-foreground"></select>
-							@ui.Chevron()
-						</span>
-					</label>
-					<label data-storage-tier-field class="grid gap-1.5 text-xs text-muted-foreground">
-						Tier
-						<span class="relative flex items-center">
-							<select data-storage-tier class="cn-native-select text-sm text-foreground [&_option]:bg-popover [&_option]:text-popover-foreground"></select>
-							@ui.Chevron()
-						</span>
-					</label>
-					<label data-storage-class-field class="grid gap-1.5 text-xs text-muted-foreground" hidden>
-						Storage class
-						<span class="relative flex items-center">
-							<select data-storage-class class="cn-native-select text-sm text-foreground [&_option]:bg-popover [&_option]:text-popover-foreground"></select>
-							@ui.Chevron()
-						</span>
-					</label>
-				</div>
-				<label class="grid gap-1.5 text-xs text-muted-foreground">
-					Label
-					<input data-storage-label maxlength="255" autocomplete="off" placeholder="hushkey-backups" class="cn-input h-9 text-sm"/>
-				</label>
-				<div class="flex flex-wrap items-center justify-end gap-3">
-					<span data-storage-form-status class="mr-auto text-sm text-muted-foreground empty:hidden"></span>
-					@button.Button(button.Props{
-						Variant:    button.VariantOutline,
-						Size:       button.SizeSm,
-						Attributes: templ.Attributes{"data-storage-cancel": true},
-					}) {
-						Cancel
-					}
-					@button.Button(button.Props{Size: button.SizeSm, Attributes: templ.Attributes{"data-storage-create": true}}) {
-						Create
-					}
-				</div>
+			@Labelled("storage-region", "Region", "Read from the provider now, so what is listed is what can be ordered.") {
+				@NativeSelect("storage-region", templ.Attributes{"data-storage-new-region": true})
 			}
 		}
-	</div>
+		@WizardPanel(1, "space-y-5") {
+			@Labelled("storage-label", "Name", "") {
+				@input.Input(input.Props{ID: "storage-label", Required: true, Placeholder: "acme-backups", Attributes: templ.Attributes{"data-storage-label": true, "maxlength": "255", "autocomplete": "off", "spellcheck": "false", "data-wizard-focus": true, "data-invalid": "Give the storage a name."}})
+			}
+			<div data-storage-tier-field>
+				@Labelled("storage-tier", "Tier", "") {
+					@NativeSelect("storage-tier", templ.Attributes{"data-storage-tier": true})
+				}
+			</div>
+			<div data-storage-class-field hidden>
+				@Labelled("storage-class", "Storage class", "Fixed when it is made: it is what the provider charges reads by.") {
+					@NativeSelect("storage-class", templ.Attributes{"data-storage-class": true})
+				}
+			</div>
+			<p data-storage-cost class="rounded-lg border border-border bg-raised px-4 py-3 text-sm"></p>
+		}
+	}
 }
 
 // storageCardTemplate is one subscription: what it is, where it is, and the
@@ -208,12 +186,12 @@ templ storageCardTemplate() {
 				@headFigure("Region") {
 					@headLabel("Region")
 					<p data-storage-region class="truncate text-sm"></p>
-					<p data-storage-since class="text-[.6rem] text-muted-foreground"></p>
+					<p data-storage-since class="text-xs text-muted-foreground"></p>
 				}
 				@headFigure("Holding") {
 					@headLabel("Holding")
 					<p data-storage-usage class="font-mono text-sm tabular-nums"></p>
-					<p data-storage-objects class="text-[.6rem] text-muted-foreground"></p>
+					<p data-storage-objects class="text-xs text-muted-foreground"></p>
 				}
 				@headFigure("Keys") {
 					@headLabel("Keys")
@@ -222,9 +200,9 @@ templ storageCardTemplate() {
 			</div>
 			<div data-card-body hidden class="space-y-4 border-t border-border bg-background/40 px-4 py-4">
 				<div data-storage-credentials class="space-y-1.5">
-					<p class="text-[.6rem] font-semibold uppercase tracking-[.18em] text-muted-foreground">Credentials</p>
+					<p class="text-xs text-muted-foreground">Credentials</p>
 					<div class="flex items-center gap-2">
-						<code data-storage-access class="min-w-0 flex-1 truncate rounded bg-muted/60 px-2 py-1 font-mono text-[.65rem]"></code>
+						<code data-storage-access class="min-w-0 flex-1 truncate rounded bg-muted/60 px-2 py-1 font-mono text-xs"></code>
 						@button.Button(button.Props{
 							Variant:    button.VariantGhost,
 							Size:       button.SizeIconSm,
@@ -235,7 +213,7 @@ templ storageCardTemplate() {
 						}
 					</div>
 					<div class="flex items-center gap-2">
-						<code data-storage-secret class="min-w-0 flex-1 truncate rounded bg-muted/60 px-2 py-1 font-mono text-[.65rem] tracking-widest"></code>
+						<code data-storage-secret class="min-w-0 flex-1 truncate rounded bg-muted/60 px-2 py-1 font-mono text-xs tracking-widest"></code>
 						@button.Button(button.Props{
 							Variant:    button.VariantGhost,
 							Size:       button.SizeIconSm,

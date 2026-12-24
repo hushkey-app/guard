@@ -155,6 +155,16 @@ func (s *Store) DeleteProviderAccount(id int64) error {
 WHERE provider_account_id = ?`, id); err != nil {
 		return err
 	}
+	// A deploy group that was a network in this account keeps the machines it
+	// has and becomes a list somebody keeps: nothing is left to say who joins.
+	if _, err := tx.Exec(`UPDATE deploy_groups SET vpc_account_id = 0, vpc_id = '', vpc_name = '', left_out = '[]'
+WHERE vpc_account_id = ?`, id); err != nil {
+		return err
+	}
+	// And its registries' clean-up policies, which nothing could act on.
+	if _, err := tx.Exec(`DELETE FROM registry_retention WHERE account_id = ?`, id); err != nil {
+		return err
+	}
 	result, err := tx.Exec(`DELETE FROM provider_accounts WHERE id = ?`, id)
 	if err != nil {
 		return err
@@ -162,7 +172,11 @@ WHERE provider_account_id = ?`, id); err != nil {
 	if affected, _ := result.RowsAffected(); affected == 0 {
 		return sql.ErrNoRows
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.topology.invalidate()
+	return nil
 }
 
 // ProviderAccount reads one account without its key — the name, the provider

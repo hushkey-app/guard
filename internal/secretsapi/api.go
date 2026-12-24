@@ -46,6 +46,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hushkey-app/guard/internal/changes"
 	"github.com/hushkey-app/guard/internal/telemetry"
 	"github.com/hushkey-app/guard/internal/telemetry/model"
 	"github.com/hushkey-app/guard/internal/vault"
@@ -507,6 +508,9 @@ func (s *Server) used(holder telemetry.KeyHolder, r *http.Request, action string
 		if err := s.Store.SecretKeyUsed(holder, action, ip, count); err != nil {
 			slog.Warn("could not record a secrets call", slog.String("key", holder.Name), slog.Any("err", err))
 		}
+		// After the row, so an open secrets page that reads again for this reads
+		// the new "last used" along with the value.
+		changes.Touch("secrets")
 	}()
 }
 

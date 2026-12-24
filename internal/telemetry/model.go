@@ -67,6 +67,8 @@ type Store struct {
 	// refused beacon is never written down anywhere else.
 	analytics analyticsCounters
 	topology  topologyCache
+	// What is worth a look, for the few seconds it stays true.
+	findings findingsCache
 	// secrets seals the SSH passwords. One keeper for the store, because the
 	// key belongs to the database file rather than to any row in it.
 	secrets *secrets.Keeper
@@ -310,9 +312,19 @@ CREATE INDEX IF NOT EXISTS idx_event_instances_seen ON event_instances(last_seen
 	if err := migrateDeploy(s.db); err != nil {
 		return err
 	}
+	// How full each container registry may get, and what the job that keeps it
+	// there has removed.
+	if err := migrateRetention(s.db); err != nil {
+		return err
+	}
 	// What people did in a browser: the raw feed, the rollup that outlives it,
 	// and the two tables somebody edits.
 	if err := migrateAnalytics(s.db); err != nil {
+		return err
+	}
+	// Asking guard in words: the sealed OpenAI key, what each month has cost, and
+	// the keys that let somebody's own agent in over MCP.
+	if err := migrateAssistant(s.db); err != nil {
 		return err
 	}
 	if _, err := s.db.Exec(`INSERT OR IGNORE INTO settings(id, retention_hours, max_events) VALUES(1, ?, ?)`, defaults.RetentionHours, defaults.MaxEvents); err != nil {

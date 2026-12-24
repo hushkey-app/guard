@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/hushkey-app/guard/server/apis/store"
 	"github.com/mirairoad/howl-go/core/api"
 )
 
@@ -51,6 +52,11 @@ var Remove = api.Define(api.Spec[RegistryQuery, api.None, api.None]{
 			slog.String("name", r.Query.Name), slog.String("result", outcome))
 		if err != nil {
 			return api.None{}, fail(err)
+		}
+		// Its clean-up goes with it. Left behind, it would look for a registry
+		// that is gone every hour and report that as a failure.
+		if err := store.Get().DeleteRetention(r.Query.Account, r.Query.Registry); err != nil {
+			slog.Error("registry clean-up not forgotten", slog.String("registry", r.Query.Registry), slog.Any("err", err))
 		}
 		return api.None{}, nil
 	},

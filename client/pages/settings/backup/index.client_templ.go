@@ -96,7 +96,7 @@ func Page() templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div><p class=\"text-xs font-semibold uppercase tracking-[.22em] text-primary\">Import &amp; export</p><h2 class=\"mt-2 text-2xl font-semibold tracking-tight\">Backup</h2><p class=\"mt-2 text-muted-foreground\">One file with everything this instance was configured with — machines, commands, environments, cloud accounts, saved views, alert rules, secrets, members and stored settings. Logs, traces and metrics stay behind, with the run history and open sessions.</p><p data-backup-sections class=\"mt-2 text-sm text-muted-foreground\"><span data-backup-loading>Loading…</span></p></div><div class=\"grid gap-4 xl:grid-cols-2\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<p data-backup-sections class=\"text-sm text-muted-foreground\"><span data-backup-loading>Loading…</span></p><div class=\"grid gap-4 xl:grid-cols-2\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -239,7 +239,7 @@ func Page() templ.Component {
 						templ_7745c5c3_Err = input.Input(input.Props{
 							ID:          "backup-passphrase",
 							Type:        "password",
-							Placeholder: "Words you will still have when you need this file",
+							Placeholder: "Words you will remember",
 							Attributes:  templ.Attributes{"data-backup-passphrase": true, "autocomplete": "new-password"},
 						}).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
@@ -719,7 +719,7 @@ func Page() templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = components.SettingsShell("/settings/backup", "Workspace", "Settings", "Manage Guard's storage, configuration, and administrative controls.").Render(templ.WithChildren(ctx, templ_7745c5c3_Var3), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.SettingsShell("/settings/backup").Render(templ.WithChildren(ctx, templ_7745c5c3_Var3), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

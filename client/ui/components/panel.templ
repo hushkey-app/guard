@@ -5,6 +5,7 @@ import (
 	"github.com/axadrn/shadcn-templ/v2/components/button"
 	"github.com/axadrn/shadcn-templ/v2/components/card"
 	"github.com/axadrn/shadcn-templ/v2/components/empty"
+	"github.com/hushkey-app/guard/client/ui"
 )
 
 // Grid is the dashboard. Twelve columns on a wide screen, one on a narrow one,
@@ -20,26 +21,26 @@ templ GridEmpty() {
 		@empty.Empty(empty.Props{Class: "min-h-64 border border-dashed border-border"}) {
 			@empty.Header() {
 				@empty.Media(empty.MediaProps{Variant: empty.MediaVariantIcon}) {
-					◫
+					@ui.Icon("views", "size-4")
 				}
 				@empty.Title() {
 					No panels yet
 				}
 				@empty.Description() {
-					A panel is a saved question — filter some telemetry, group it, pick how to draw it.
+					A panel is a question you want kept: how busy, how slow, how many errors. Pick a ready-made one, or start with a set.
 				}
 			}
 			@empty.Content() {
 				<div class="flex flex-wrap items-center justify-center gap-2">
 					@button.Button(button.Props{Size: button.SizeSm, Attributes: templ.Attributes{"data-builder-open": "new"}}) {
-						Build the first panel
+						Choose a panel
 					}
 					@button.Button(button.Props{
 						Variant:    button.VariantOutline,
 						Size:       button.SizeSm,
-						Attributes: templ.Attributes{"data-views-samples": true},
+						Attributes: templ.Attributes{"data-recipes-starters": true},
 					}) {
-						Add one of each
+						<span data-label>Add a starting set</span>
 					}
 				</div>
 			}
@@ -197,7 +198,7 @@ templ Tooltip() {
 	>
 		<p data-tooltip-title class="mb-1.5 truncate font-medium"></p>
 		<div data-tooltip-rows class="space-y-1"></div>
-		<p data-tooltip-hint class="mt-2 hidden border-t border-border pt-1.5 text-[.65rem] text-muted-foreground"></p>
+		<p data-tooltip-hint class="mt-2 hidden border-t border-border pt-1.5 text-xs text-muted-foreground"></p>
 	</div>
 }
 
@@ -206,10 +207,10 @@ templ Tooltip() {
 templ DrillRow() {
 	<template data-drill-row-template>
 		<button type="button" data-drill-row class="flex w-full items-center gap-3 border-b border-border px-1 py-2 text-left hover:bg-accent/60 focus:bg-accent focus:outline-none">
-			<span data-drill-time class="shrink-0 font-mono text-[.65rem] text-muted-foreground"></span>
+			<span data-drill-time class="shrink-0 font-mono text-xs text-muted-foreground"></span>
 			<span data-drill-badge class="cn-badge inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap"></span>
 			<span data-drill-text class="min-w-0 flex-1 truncate text-xs"></span>
-			<span data-drill-value class="shrink-0 font-mono text-[.65rem] tabular-nums text-muted-foreground"></span>
+			<span data-drill-value class="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"></span>
 		</button>
 	</template>
 }
@@ -234,12 +235,12 @@ templ SpanRow() {
 				<span data-span-indent class="shrink-0"></span>
 				<span data-span-dot class="size-1.5 shrink-0 rounded-full"></span>
 				<span data-span-name class="truncate text-xs"></span>
-				<span data-span-service class="shrink-0 truncate font-mono text-[.6rem] text-muted-foreground"></span>
+				<span data-span-service class="shrink-0 truncate font-mono text-xs text-muted-foreground"></span>
 			</div>
 			<div class="relative h-4 min-w-0 flex-1 rounded-sm bg-muted/40">
 				<div data-span-bar class="absolute inset-y-0 rounded-sm" style="left:0%;width:100%"></div>
 			</div>
-			<span data-span-duration class="w-16 shrink-0 text-right font-mono text-[.65rem] tabular-nums text-muted-foreground"></span>
+			<span data-span-duration class="w-16 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground"></span>
 		</div>
 	</template>
 }
@@ -257,7 +258,12 @@ templ LogCard() {
 							<p class="text-sm font-semibold">Trace timeline</p>
 							<p data-log-trace-id class="truncate font-mono text-xs text-muted-foreground"></p>
 						</div>
-						@badge.Badge(badge.Props{Variant: badge.VariantSecondary, Attributes: templ.Attributes{"data-log-trace-duration": true}}) { — }
+						<div class="flex shrink-0 items-center gap-2">
+							@badge.Badge(badge.Props{Variant: badge.VariantSecondary, Attributes: templ.Attributes{"data-log-trace-duration": true}}) {
+								— 
+							}
+							@AskAbout("Ask about this", templ.Attributes{"data-log-ask": true})
+						</div>
 					</div>
 					<p data-log-trace-services class="mb-2 text-xs text-muted-foreground"></p>
 					<div data-log-waterfall class="max-h-[28rem] overflow-y-auto"><p class="py-6 text-center text-sm text-muted-foreground">Loading trace timeline…</p></div>
@@ -280,7 +286,12 @@ templ TraceCard() {
 							<p class="text-sm font-semibold">Trace timeline</p>
 							<p data-trace-id class="truncate font-mono text-xs text-muted-foreground"></p>
 						</div>
-						@badge.Badge(badge.Props{Variant: badge.VariantSecondary, Attributes: templ.Attributes{"data-trace-duration": true}}) { — }
+						<div class="flex shrink-0 items-center gap-2">
+							@badge.Badge(badge.Props{Variant: badge.VariantSecondary, Attributes: templ.Attributes{"data-trace-duration": true}}) {
+								— 
+							}
+							@AskAbout("Ask about this", templ.Attributes{"data-trace-ask": true})
+						</div>
 					</div>
 					<p data-trace-services class="mb-2 text-xs text-muted-foreground"></p>
 					<div data-waterfall class="max-h-[28rem] overflow-y-auto"><p class="py-6 text-center text-sm text-muted-foreground">Loading timeline…</p></div>
@@ -296,31 +307,38 @@ templ TraceCard() {
 templ DetailDrawer(scope string, overlay bool) {
 	<div data-detail-shell data-detail-scope={ scope } class="absolute inset-0 z-20">
 		if overlay {
-			<button type="button" data-detail-close aria-label="Close details" class="absolute inset-0 bg-black/60 transition-opacity"></button>
+			<button type="button" data-detail-close aria-label="Close details" class="absolute inset-0 bg-scrim/60 transition-opacity"></button>
 		}
-		<aside data-detail-panel class="pointer-events-auto absolute inset-y-0 right-0 flex w-full max-w-xl flex-col border-l border-border bg-card text-card-foreground shadow-2xl transition-transform duration-200">
-			<div class="flex items-center justify-between gap-4 border-b border-border p-5">
+		<aside data-detail-panel class="pointer-events-auto absolute inset-y-2 right-2 flex w-[min(36rem,calc(100%-1rem))] flex-col overflow-hidden rounded-2xl border border-border bg-background text-foreground shadow-2xl transition-transform duration-200 [--card:var(--background)]">
+			<div class="flex items-start justify-between gap-4 px-4 pt-5 pb-4 sm:px-6 sm:pt-6">
 				<div class="min-w-0">
-					<p data-detail-eyebrow class="text-xs font-semibold uppercase tracking-[.18em] text-primary">Telemetry detail</p>
-					<h2 data-detail-title class="mt-1 truncate text-xl font-semibold">Event</h2>
+					<h2 data-detail-title class="truncate text-[1.375rem] leading-7 font-bold tracking-tight">Event</h2>
+					<p data-detail-eyebrow class="mt-1 text-sm text-muted-foreground">Telemetry detail</p>
 				</div>
 				@button.Button(button.Props{
 					Variant:    button.VariantGhost,
 					Size:       button.SizeIconSm,
+					Class:      "-mt-1 -mr-1 shrink-0 text-muted-foreground",
 					Attributes: templ.Attributes{"data-detail-close": true, "aria-label": "Close details"},
 				}) {
-					✕
+					@ui.Icon("close", "size-5")
 				}
 			</div>
-			<div data-detail-content class="flex-1 space-y-6 overflow-y-auto p-5"></div>
-			<div data-detail-footer hidden class="border-t border-border p-4">
+			<div data-detail-content class="flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 pb-6 sm:px-6"></div>
+			if scope == "global" {
+				<div class="px-4 pb-3 empty:hidden sm:px-6">
+					@AskAbout("Ask about this", templ.Attributes{"data-detail-ask": true})
+				</div>
+			}
+			<div data-detail-footer hidden class="border-t border-rule px-4 py-3 sm:px-6">
 				@button.Button(button.Props{
 					Variant:    button.VariantOutline,
 					Size:       button.SizeSm,
 					Class:      "w-full",
 					Attributes: templ.Attributes{"data-detail-back": true},
 				}) {
-					← Back to the list
+					@ui.Icon("back", "size-4")
+					Back to the list
 				}
 			</div>
 		</aside>

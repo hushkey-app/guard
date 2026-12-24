@@ -27,12 +27,12 @@ var Restart = api.Define(api.Spec[api.None, api.None, config.State]{
 		}
 		if err := set.Restart(); err != nil {
 			state, _ := set.State()
-			return state, api.BadRequest(err.Error())
+			return seenBy(r.Context(), state), api.BadRequest(err.Error())
 		}
 		state, err := set.State()
 		if err != nil {
 			return config.State{}, err
 		}
-		return state, nil
+		return seenBy(r.Context(), state), nil
 	},
 })

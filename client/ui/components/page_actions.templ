@@ -1,0 +1,60 @@
+package components
+
+import (
+	"github.com/axadrn/shadcn-templ/v2/components/button"
+	"github.com/hushkey-app/guard/client/ui"
+)
+
+// What a page puts on the right of the top bar. client/pages/layout.templ picks
+// the one for the route; each is a few buttons and never more than one of them
+// filled in.
+//
+// ActionLabel keeps a button's word on a phone for a screen reader and takes it
+// off the glass: a title and three worded buttons do not share 390 pixels.
+templ ActionLabel(label string) {
+	<span class="max-sm:sr-only">{ label }</span>
+}
+
+templ OverviewActions() {
+	@button.Button(button.Props{Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{"data-dashboard-edit": true, "aria-pressed": "false"}}) {
+		@ui.Icon("pencil", "size-4")
+		<span data-dashboard-edit-label class="max-sm:sr-only">Edit</span>
+	}
+	@SheetOpen("dashboard-widgets", button.Props{Size: button.SizeSm}) {
+		@ui.Icon("plus", "size-4")
+		@ActionLabel("Add widget")
+	}
+}
+
+templ MetricActions() {
+	@button.Button(button.Props{Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{"data-metric-dashboard-edit": true, "aria-pressed": "false"}}) {
+		@ui.Icon("pencil", "size-4")
+		<span data-metric-dashboard-edit-label class="max-sm:sr-only">Edit</span>
+	}
+	@SheetOpen("metric-widgets", button.Props{Size: button.SizeSm}) {
+		@ui.Icon("plus", "size-4")
+		@ActionLabel("Add metric")
+	}
+}
+
+templ CheckActions() {
+	@button.Button(button.Props{Href: "/status", Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{"target": "_blank", "rel": "noopener"}}) {
+		@ui.Icon("external", "size-4")
+		@ActionLabel("Status page")
+	}
+	@button.Button(button.Props{Type: button.TypeButton, Size: button.SizeSm, Attributes: templ.Attributes{"data-check-open": "new"}}) {
+		@ui.Icon("plus", "size-4")
+		@ActionLabel("Add check")
+	}
+}
+
+templ ViewActions() {
+	@button.Button(button.Props{Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{"data-views-refresh": true}}) {
+		@ui.Icon("refresh", "size-4")
+		@ActionLabel("Refresh")
+	}
+	@button.Button(button.Props{Size: button.SizeSm, Attributes: templ.Attributes{"data-builder-open": "new"}}) {
+		@ui.Icon("plus", "size-4")
+		@ActionLabel("New panel")
+	}
+}

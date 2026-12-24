@@ -20,6 +20,6 @@ var Read = api.Define(api.Spec[api.None, api.None, config.State]{
 		if err != nil {
 			return config.State{}, err
 		}
-		return state, nil
+		return seenBy(r.Context(), state), nil
 	},
 })

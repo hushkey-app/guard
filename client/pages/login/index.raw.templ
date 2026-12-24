@@ -42,7 +42,7 @@ templ Page() {
 					<div class="flex flex-col items-center text-center">
 						<div class="grid size-11 place-items-center rounded-xl bg-primary text-lg font-black text-primary-foreground">G</div>
 						<h1 class="mt-4 text-xl font-semibold tracking-tight">Sign in to Guard</h1>
-						<p class="mt-2 text-sm text-muted-foreground">This instance is private. Members sign in with the account their address belongs to.</p>
+						<p class="mt-2 text-sm text-muted-foreground">This instance is private. Sign in with the account that was invited.</p>
 					</div>
 					if view.Error != "" {
 						<p role="alert" class="mt-6 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
@@ -63,8 +63,8 @@ templ Page() {
 							}
 						</div>
 						<p class="mt-6 text-center text-xs leading-relaxed text-muted-foreground">
-							Signing in proves who you are. Whether you get in is decided by the
-							members list — ask an admin to add your address if this is your first time.
+							Only people who have been invited get in. If that is not you yet, ask
+							whoever runs this instance.
 						</p>
 					} else {
 						<p class="mt-6 rounded-lg border border-border bg-muted/40 p-3 text-sm text-muted-foreground">

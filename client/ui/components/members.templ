@@ -2,80 +2,104 @@ package components
 
 import (
 	"github.com/axadrn/shadcn-templ/v2/components/button"
-	"github.com/axadrn/shadcn-templ/v2/components/card"
-	"github.com/axadrn/shadcn-templ/v2/components/field"
 	"github.com/axadrn/shadcn-templ/v2/components/input"
-	"github.com/axadrn/shadcn-templ/v2/components/table"
 	"github.com/hushkey-app/guard/client/ui"
 )
 
-// The members chrome: the list of addresses allowed to sign in, and the two
-// fields that add one.
+// The members page: who has been invited, and the sheet that invites somebody.
 //
-// There is no invite email and no token, because there is nothing to send one
-// to. An address on this list is a standing answer to a question guard will be
-// asked later — "Google says this person is ana@example.com; may she in?" — and
-// until she signs in, the row is exactly that.
+// An invitation is a row and a link. Guard sends no email, because it has no
+// mail server and asking for one to send four messages a year is a bad trade; it
+// hands over the link and whoever is inviting passes it on. The link carries
+// nothing, because it is not what lets anybody in: Google or Apple proves the
+// address, and the row says it was invited.
 //
 // The rows are drawn by client/public/members.js. The chrome is here for the
 // same reason every other panel's is: a class that only ever appears in a
 // JavaScript string is a class Tailwind may not have emitted.
 
-// MemberForm adds an address, or changes the role of one already on the list.
-templ MemberForm() {
-	@card.Card() {
-		@card.Content() {
-			<form data-member-form class="space-y-5">
-				<div class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
-					@field.Field() {
-						@field.Label(field.LabelProps{For: "member-email"}) {
-							Email address
-						}
-						@input.Input(input.Props{
-							ID:          "member-email",
-							Type:        "email",
-							Placeholder: "ana@example.com",
-							Required:    true,
-							Attributes:  templ.Attributes{"data-member": "email", "autocomplete": "off"},
-						})
-						@field.Description() {
-							The address the account signs in with. Apple's "Hide My Email" gives a
-							relay address instead of the real one — that relay is what has to be
-							on this list.
-						}
-					}
-					@ui.Field("", "member-role", "Role") {
-						<span class="relative flex items-center">
-							<select
-								id="member-role"
-								data-member="role"
-								class="cn-native-select text-sm text-foreground [&_option]:bg-popover [&_option]:text-popover-foreground"
-							>
-								<option value="member" selected>Member — can read everything</option>
-								<option value="admin">Admin — can also change things</option>
-							</select>
-							@ui.Chevron()
-						</span>
-					}
-				</div>
-				<div class="flex flex-wrap items-center gap-3 border-t border-border pt-5">
-					@button.Button(button.Props{Type: button.TypeSubmit}) {
-						Add member
-					}
-					<span data-member-status class="text-sm text-muted-foreground empty:hidden"></span>
-				</div>
-			</form>
+// MemberActions is what the top bar offers here.
+templ MemberActions() {
+	@SheetOpen("invite", button.Props{Size: button.SizeSm}) {
+		@ui.Icon("plus", "size-4")
+		@ActionLabel("Invite")
+	}
+}
+
+// InviteSheet invites an address.
+templ InviteSheet() {
+	@Wizard(WizardProps{
+		SheetProps: SheetProps{Name: "invite", Title: "Invite somebody", Description: "Only people who have been invited can sign in."},
+		Submit:     "Invite",
+	}) {
+		@WizardPanel(0, "space-y-5") {
+			@Labelled("invite-email", "Email address", "The address of the Google or Apple account they will sign in with. For Apple's Hide My Email, that is the relay address.") {
+				@input.Input(input.Props{ID: "invite-email", Type: "email", Placeholder: "ana@example.com", Required: true, Attributes: templ.Attributes{"data-invite-email": true, "autocomplete": "off", "data-wizard-focus": true, "data-invalid": "An email address, like ana@example.com."}})
+			}
+			<fieldset class="space-y-2">
+				<legend class="mb-1.5 text-sm font-semibold">What they may do</legend>
+				@Choice(ChoiceProps{Name: "invite-role", Value: "member", Title: "Member", Line: "Reads everything the dashboard shows.", Checked: true})
+				@Choice(ChoiceProps{Name: "invite-role", Value: "admin", Title: "Admin", Line: "Also changes things: machines, deploys, secrets, settings, and who is invited."})
+			</fieldset>
 		}
 	}
 }
 
-// MemberList is who may sign in. The last column is a removal, except on the
-// rows where it is not: an address from GUARD_ADMIN_EMAIL, and your own.
-templ MemberList() {
-	@card.Card(card.Props{Class: "gap-0 py-0"}) {
-		@table.Table() {
-			@ui.TableHead([]string{"Member", "Role", "Last seen", ""})
-			@table.Body(table.BodyProps{Attributes: templ.Attributes{"data-member-rows": true}})
+// InvitationSheet is what to do with an invitation once it is made: the link, and
+// the two ways of getting it to somebody. A pending row opens it again.
+templ InvitationSheet() {
+	@Sheet(SheetProps{Name: "invitation", Title: "Send them the link", Description: " ", Short: true, DescriptionAttributes: templ.Attributes{"data-invitation-for": true}}) {
+		@SheetBody("space-y-3") {
+			<code data-invitation-link class="block rounded-lg border border-border bg-raised px-4 py-3 font-mono text-sm wrap-anywhere select-all"></code>
+			<p class="text-sm text-muted-foreground">Guard sends nothing itself. The link holds no secret: it only works for the address that was invited.</p>
+		}
+		@SheetFoot() {
+			@button.Button(button.Props{Href: "mailto:", Variant: button.VariantOutline, Attributes: templ.Attributes{"data-invitation-mail": true}}) {
+				@ui.Icon("mail", "size-4")
+				Write an email
+			}
+			@button.Button(button.Props{Type: button.TypeButton, Attributes: templ.Attributes{"data-invitation-copy": true}}) {
+				@ui.Icon("copy", "size-4")
+				<span data-label>Copy link</span>
+			}
 		}
 	}
+}
+
+// MemberList is everybody who may sign in: the super admin, then whoever was
+// invited, with the invitations nobody has answered yet at the end.
+templ MemberList() {
+	<div class="space-y-3">
+		<p data-member-status role="status" class="text-sm text-muted-foreground empty:hidden"></p>
+		<ul data-member-rows class="rounded-xl border border-border">
+			<li class="px-4 py-3 text-sm text-muted-foreground">Loading…</li>
+		</ul>
+	</div>
+	<template data-member-row-template>
+		<li data-member class="flex items-center gap-3 border-t border-border py-3 pr-2 pl-4 first:border-t-0">
+			@ui.Avatar("", "", "size-9 text-xs")
+			<div class="min-w-0 flex-1">
+				<p class="flex min-w-0 items-center gap-2">
+					<span data-member-name class="truncate text-sm font-semibold"></span>
+					<span data-member-you hidden class="cn-badge cn-badge-variant-secondary shrink-0">You</span>
+					<span data-member-invited hidden class="cn-badge cn-badge-variant-outline shrink-0">Invited</span>
+				</p>
+				<p data-member-note class="truncate text-xs text-muted-foreground"></p>
+				<!-- Under the name on a phone, where a column of its own would be
+				     what the address is cut short for. -->
+				<p data-member-role class="text-xs text-muted-foreground sm:hidden"></p>
+			</div>
+			<span data-member-role class="w-28 shrink-0 text-sm max-sm:hidden"></span>
+			<span data-member-seen class="w-40 shrink-0 text-sm text-muted-foreground max-sm:hidden"></span>
+			<!-- Kept when the row has no menu, so the columns line up. The super
+			     admin has none, and neither do you: the server refuses both. -->
+			<span data-member-menu class="grid size-9 shrink-0 place-items-center">
+				@rowMenu("More for this person") {
+					@menuItem("invitation", "mail", "Show invitation", false)
+					@menuItem("role", "shield", "Make admin", false)
+					@menuItem("remove", "trash", "Remove", true)
+				}
+			</span>
+		</li>
+	</template>
 }

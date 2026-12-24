@@ -13,6 +13,8 @@
 package signin
 
 import (
+	"context"
+
 	"github.com/hushkey-app/guard/internal/auth"
 	"github.com/hushkey-app/guard/internal/telemetry/model"
 )
@@ -32,6 +34,19 @@ func Enabled() bool { return current.Enabled() }
 
 // Fixed reports an address that comes from the environment.
 func Fixed(email string) bool { return current.Fixed(email) }
+
+// HasSuperAdmin reports whether the instance has the one person it belongs to.
+func HasSuperAdmin() bool { return current.HasSuperAdmin() }
+
+// MayNameSuperAdmin reports whether this request may change who that is.
+func MayNameSuperAdmin(ctx context.Context) bool { return current.MayNameSuperAdmin(ctx) }
+
+// LoginURL is where an invitation points, or empty where guard has not been
+// told its own address.
+func LoginURL() string { return current.LoginURL() }
+
+// Providers are the accounts somebody invited can sign in with.
+func Providers() []model.LoginProvider { return current.Buttons() }
 
 // Admins are the environment's admins as member rows.
 func Admins() []model.Member { return current.Admins() }

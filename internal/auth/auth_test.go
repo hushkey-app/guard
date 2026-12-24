@@ -910,6 +910,38 @@ func TestEnvironmentAdminNeedsNoRow(t *testing.T) {
 	}
 }
 
+// One super admin, and it is the first address named. The ones after it are
+// admins, which is what every one of them was before there was a super admin.
+func TestThereIsOneSuperAdmin(t *testing.T) {
+	store := telemetry.NewStore(10)
+	t.Cleanup(func() { store.Close() })
+	// A row that says otherwise changes nothing: the name is guard's
+	// configuration and the table cannot argue with it.
+	if _, err := store.SaveMember(model.Member{Email: "ana@example.com", Role: model.RoleMember}); err != nil {
+		t.Fatal(err)
+	}
+	service, err := New(store, Config{
+		Google: Google{ClientID: "id", ClientSecret: "secret"},
+		Admins: []string{" ", "Ana@example.com", "bo@example.com", "ana@example.com"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := service.Admins()
+	if len(named) != 2 || named[0].Role != model.RoleSuperAdmin || named[1].Role != model.RoleAdmin {
+		t.Fatalf("named = %#v", named)
+	}
+	ana, _ := service.member("ana@example.com")
+	bo, _ := service.member("bo@example.com")
+	if !ana.IsSuperAdmin() || !ana.IsAdmin() || bo.IsSuperAdmin() || !bo.IsAdmin() {
+		t.Fatalf("ana = %#v, bo = %#v", ana, bo)
+	}
+	// And it is not a role anybody is given.
+	if _, err := store.SaveMember(model.Member{Email: "cy@example.com", Role: model.RoleSuperAdmin}); err == nil {
+		t.Fatal("a second super admin was stored")
+	}
+}
+
 // A key set that rotates: an unknown key id is a reason to fetch again, not a
 // reason to fail — but only once a minute, so a forged token cannot be used to
 // hammer the provider.

@@ -52,6 +52,18 @@ await Promise.all([
 ]);
 console.assert(fetches === 1, "one fetch for concurrent callers", fetches);
 
+// 6b. A save while the list is still on its way: the answer from before the save
+//     is neither handed to the next caller nor drawn over it when it lands late.
+const saves = [];
+let land;
+const slow = store.ensure("saved", () => new Promise((resolve) => { land = resolve; }), (value) => saves.push(value.row));
+store.forget("saved");
+await store.ensure("saved", async () => ({ row: "new" }), (value) => saves.push(value.row));
+land({ row: "old" });
+await slow;
+console.assert(saves.join() === "new" && store.get("saved").row === "new",
+  "a late answer from before a save is dropped", saves, store.get("saved"));
+
 // 7. set() wakes subscribers only when something changed.
 let woke = 0;
 const off = store.subscribe("k", () => woke++);
@@ -74,5 +86,11 @@ store.forgetAll();
 console.assert(store.get("k") === undefined, "forgetAll drops what is in memory", store.get("k"));
 const afterRestore = await import("./store.js?cold=2");
 console.assert(afterRestore.get("k") === undefined, "forgetAll drops the mirror too", afterRestore.get("k"));
+let answer;
+const late = store.ensure("late", () => new Promise((resolve) => { answer = resolve; }));
+store.forgetAll();
+answer({ from: "the old instance" });
+await late;
+console.assert(store.get("late") === undefined, "forgetAll drops an answer on its way", store.get("late"));
 
 console.log("store: all checks passed");

@@ -31,8 +31,8 @@ things, and the way that difference is handled is the whole design.
 
 `internal/cloud` holds the vocabulary — a `Registry`, a `Storage`, a `Region` —
 and splits the verbs into halves a provider may implement: `Registries`,
-`RegistryMaker`, `Storages`, `StorageRenamer`, `StorageKeys`. Each provider
-package implements as much as its API actually has. What a provider *can do* is
+`RegistryMaker`, `RegistryCleaner`, `Storages`, `StorageRenamer`, `StorageKeys`.
+Each provider package implements as much as its API actually has. What a provider *can do* is
 then derived by asking whether it implements the interface, not declared beside
 it where the two could disagree:
 
@@ -40,6 +40,7 @@ it where the two could disagree:
 |---|---|---|
 | Registries | yes | no — needs a Workers Paid plan, see below |
 | Create / delete a registry | yes | no — the registry comes with the account |
+| Keep a registry under its plan | yes | no |
 | Object storage | yes, S3 subscriptions | yes, R2 buckets |
 | Rename it | yes | no — a bucket is its name |
 | Reveal / rotate S3 keys | yes | no — R2 keys are API tokens, minted at Cloudflare |
@@ -95,26 +96,40 @@ instance keeps its id across a reinstall and loses its IP to any number of
 ordinary events, and a link that silently re-pointed at whoever holds the
 address now would be worse than no link at all.
 
-Link a machine by opening its row under **Settings → Cluster**. Or go the other
-way with **Import**, which lists the instances an account runs that nothing here
-watches yet and declares one in a click: the label becomes the name, the public
-address becomes the address, the provider's tags become guard's.
+Link a machine from its row under **Manage** on `/cluster`. Or go the other way
+with **Networks**, which lists everything the accounts run by the private network
+it is on, and watches one in a press: the label becomes the name and stays it
+(see [cluster.md](cluster.md#names)), the public address becomes the address, the
+provider's tags become guard's.
 
-An imported machine arrives **paused**. Guard has no idea what it serves or
-where its health endpoint is — the address it can guess is `http://<ip>`, which
-for most boxes answers nothing — and a machine that is red from the moment it
-appears teaches people that red means nothing. No login is imported either:
-there is nothing to import, and a stored login here is one that connected at
-least once.
+No login comes with it: there is nothing to import, and a stored login here is
+one that connected at least once. Until it has one, guard knows what the provider
+says and none of the machine's own figures.
+
+## The reading
+
+`internal/fleet` reads each account that has a machines' half, once for everybody:
+the instances, the private networks, the firewall groups, and each machine's
+address on each network. Three requests an account, and one more per machine only
+when Vultr's list leaves out an address on a second network. Every twenty seconds
+while a page that shows any of it is open, every four for a minute and a half
+after something was changed from here, every five minutes otherwise.
+
+It is held in memory and never stored. Two things reach the database out of it,
+through `Store.SyncFleet`: what a machine is called, and who is in a deploy group
+that is a network. A read the provider refused changes neither, and a list it
+refused in part is never read as "there are none".
 
 ## What a linked machine can do
 
 On `/cluster`, a linked machine grows a **cloud strip**: the power state, the
-plan, the region, the addresses, and the month's transfer against the plan's
-allowance. It is read when the page is opened and on an explicit refresh, never
-on the dashboard's three-second tick — behind it is somebody's API rate limit
-rather than guard's own SQLite, and a power state twenty seconds old has never
-been what made an outage worse.
+plan, the region, the public address, the private one with the network it is on,
+the firewall group in front of it, and the month's transfer against the plan's
+allowance. All but the transfer come out of the reading above; the transfer is
+one request per machine, so it is read for the rows that are open and no others.
+
+"No firewall group" is said in words, because it means the provider filters
+nothing in front of that machine. Guard shows the groups and changes none.
 
 - **Start / Halt / Reboot.** The provider's switch, not the guest's. The stored
   command `sudo reboot` asks the operating system politely over SSH and needs
@@ -181,7 +196,7 @@ disappearing from a page that would then look like it had no buckets.
 `/registries` reads live and now also **orders**. **New registry** takes a name,
 a region and a plan from the provider's own price list — read when the form is
 opened, never baked in — and bills from the moment the provider accepts it,
-which the dialog says in those words. **Public** means anybody can pull from it
+which the wizard says in those words, with the price and the account's name. **Public** means anybody can pull from it
 without a credential; it is asked plainly rather than defaulted out of sight.
 
 **Delete** on a registry row is the largest delete on these pages: every
@@ -193,6 +208,69 @@ Both are offered only for accounts whose provider implements `RegistryMaker`. A
 managed registry that arrives with the account is not something guard can order
 or cancel, so a Cloudflare account is never in that select and the endpoints
 refuse it in words.
+
+## Keeping a registry under its plan
+
+A registry that is full refuses every push, and the free plan at Vultr is full
+at 10 GB. **Clean-up** on a registry's row keeps it under a share of whatever its
+plan allows, 80 percent unless somebody says otherwise. It is off until it is
+turned on, one registry at a time.
+
+It is a job on howl's queue (`server/jobs/registries`), and what the job does is
+`internal/retention`, which knows nothing about queues. Every hour, at seventeen
+minutes past, `registry.retention` asks for one `registry.sweep` per registry
+whose clean-up is on. A sweep is one request while there is room. Past the limit
+it reads every image, removes the ones no tag points at and then the oldest, and
+**stops as soon as the rest fits**: age decides the order and never the amount.
+
+What is never removed, whatever the numbers say:
+
+- an image running on a machine guard watches, by what `docker ps` said there
+  and by what guard deployed there;
+- the version each machine would go back to, and one a deploy that is not
+  finished is still putting somewhere;
+- an image a template names in full, and one carrying a tag to keep (`latest`
+  unless changed, `v1.*` works);
+- the newest few of each repository, five unless changed;
+- anything pushed in the last day, or whose date guard cannot read;
+- the parts of a multi-platform image that stays.
+
+Guard only knows what runs where it can look. A machine with no SSH login is
+**named in the review**, because an image somebody started there by hand is one
+no rule protects.
+
+Four things about it that are not obvious:
+
+- **A picture with a hole in it removes nothing.** One repository that would not
+  list or one manifest that would not open makes the sums wrong, so the sweep
+  fails instead, and the queue tries it again after a minute and after two more.
+- **Sizes count each layer once.** Ten images on one base hold that base once,
+  so removing one of them gives back only what nothing else uses. That is the
+  figure in the review, and an image that gives back nothing says `shared`.
+- **What runs is asked again before every delete**, since a deploy can start
+  while a sweep is going.
+- **The provider may be late giving space back.** A registry collects removed
+  layers in its own time, and Vultr does not publish when. Once the images left
+  add up to less than the limit, the sweep says it is waiting and removes nothing
+  more, however full the provider still says the registry is.
+
+The review step reads the registry and runs the job's own plan, so it lists the
+images that would go before anything is switched on, and the button carries the
+count. The same button afterwards opens how it is going: the last fifty looks,
+with every image each one removed. When nothing more may go and it still does not
+fit, or the clean-up keeps failing, the row says **needs you** and the chosen
+destination is told ([alerts.md](alerts.md)).
+
+A deploy whose image was removed says so in the history and has no way back:
+there is nothing left to pull.
+
+| | |
+|---|---|
+| `GET /api/registries/retention` | the rules, each with its last look |
+| `PUT /api/registries/retention` | save one; turning it on starts a sweep. Admin |
+| `POST /api/registries/retention/preview` | what these rules would do now. Removes nothing. Admin |
+| `POST /api/registries/retention/run` | sweep now. Takes the id of saved rules, never an image. Admin |
+| `GET /api/registries/retention/sweeps?registry=` | what it did |
 
 ## Object storage
 
@@ -287,6 +365,8 @@ first rule.
 | `provider_accounts` | name, provider, the provider's own account id where one is needed, sealed API key. Renamed from `registry_accounts` on migration — same rows, same key |
 | `cluster_nodes.provider*` | the link: provider, account id, instance id |
 | `cluster_snapshots` | snapshot id → node id, so a machine can say which images are its own |
+| `registry_retention` | the clean-up rules of a registry, and when somebody was last told about it |
+| `registry_sweeps` | what each clean-up found and removed, the last fifty per registry |
 
 Nothing else. Registries, repositories, tags, instances, snapshot state, storage
 subscriptions and every credential the provider hands back are read on demand

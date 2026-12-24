@@ -21,6 +21,8 @@
 import { adminHeaders, el, qs, qsa, relativeTime, request } from "./core.js";
 import { ensure, forget } from "./store.js";
 import { ask } from "./cluster.js";
+import { openSheet } from "./sheet.js";
+import { askText, closeWizard, openWizard, submitLabel, wizard } from "./wizard.js";
 
 let workspaces = [];
 let envs = [];
@@ -66,11 +68,14 @@ async function loadEnvs() {
     });
 }
 
-function status(message) {
+// status is the line over the page. `quiet` is for something that went right: in
+// the colour of a failure, "copied" reads as one.
+function status(message, quiet = false) {
   const note = qs("[data-secret-status]");
   if (!note) return;
   note.textContent = message || "";
   note.hidden = !message;
+  note.toggleAttribute("data-quiet", quiet);
 }
 
 // ---------------------------------------------------------------------------
@@ -96,11 +101,15 @@ function renderWorkspaces() {
 }
 
 async function addWorkspace() {
-  const name = prompt("New application (pack, hushkey, auth…)", "");
-  if (name === null || !name.trim()) return;
+  const name = await askText({
+    title: "Add an application",
+    lede: "It starts with four environments: local, develop, staging and production.",
+    label: "Name", placeholder: "api", confirm: "Add application", missing: "Give the application a name.",
+  });
+  if (!name) return;
   try {
     const saved = await request("/api/secrets", {
-      method: "POST", headers: adminHeaders(), body: JSON.stringify({ name: name.trim() }),
+      method: "POST", headers: adminHeaders(), body: JSON.stringify({ name }),
     });
     // It arrives with the four stages in it, so open the first one rather than
     // leaving somebody looking at an empty right-hand column.
@@ -158,32 +167,33 @@ function renderEnvs() {
 }
 
 function envRow(env) {
-  const row = el("div", `flex cursor-pointer items-center gap-2 px-4 py-2.5 hover:bg-muted/30${
-    env.id === current ? " bg-muted/50" : ""}`);
+  const row = qs("[data-secret-env-template]").content.firstElementChild.cloneNode(true);
   row.dataset.envId = env.id;
-  const names = el("div", "min-w-0 flex-1");
-  names.append(
-    el("p", "truncate text-sm font-medium", env.name),
-    el("p", "text-[.65rem] text-muted-foreground",
-      `${env.secrets} secret${env.secrets === 1 ? "" : "s"}${env.keys ? ` · ${env.keys} key${env.keys === 1 ? "" : "s"}` : ""}`),
-  );
-  const remove = el("button", "cn-btn cn-btn-variant-ghost cn-btn-size-icon-sm shrink-0 text-muted-foreground hover:text-destructive", "×");
-  remove.type = "button";
+  row.toggleAttribute("data-current", env.id === current);
+  qs("[data-env-pick]", row).setAttribute("aria-pressed", String(env.id === current));
+  qs("[data-name]", row).textContent = env.name;
+  qs("[data-line]", row).textContent =
+    `${env.secrets} secret${env.secrets === 1 ? "" : "s"}${env.keys ? ` · ${env.keys} key${env.keys === 1 ? "" : "s"}` : ""}`;
+  const remove = qs("[data-env-remove]", row);
   remove.dataset.envRemove = env.id;
   remove.dataset.envName = env.name;
   remove.setAttribute("aria-label", `Delete ${env.name}`);
-  row.append(names, remove);
+  remove.title = `Delete ${env.name}`;
   return row;
 }
 
 async function addEnv() {
   if (!space) { status("Add an application first."); return; }
-  const name = prompt("New environment name", "");
-  if (name === null || !name.trim()) return;
+  const app = workspaces.find((entry) => entry.id === space)?.name || "this application";
+  const name = await askText({
+    title: "Add an environment", lede: `One more stage of ${app}, with nothing in it.`,
+    label: "Name", placeholder: "preview", confirm: "Add environment", missing: "Give the environment a name.",
+  });
+  if (!name) return;
   try {
     const saved = await request("/api/secrets/envs", {
       method: "POST", headers: adminHeaders(),
-      body: JSON.stringify({ workspace_id: space, name: name.trim() }),
+      body: JSON.stringify({ workspace_id: space, name }),
     });
     current = saved.id;
     await reload();
@@ -246,9 +256,38 @@ function renderSecrets() {
   const host = qs("[data-secret-rows]");
   const template = qs("[data-secret-row-template]");
   if (!host || !template) return;
-  host.replaceChildren(...secrets.map((secret) => secretRow(template, secret)));
+  // What is half typed stays typed. Saving one row reads the list again, and the
+  // list being read again used to throw away whatever was in the other rows. Only
+  // for the environment it was typed into: carried across, it would be one press
+  // from being saved into the wrong one.
+  const typing = new Map();
+  const unsaved = [];
+  if (host.dataset.env === String(current)) {
+    for (const row of qsa("[data-secret-id][data-changed]", host)) {
+      if (row.dataset.secretId === "0") unsaved.push(row);
+      else typing.set(row.dataset.secretId, row);
+    }
+  }
+  host.dataset.env = current;
+  host.replaceChildren(
+    ...unsaved,
+    ...secrets.map((secret) => typing.get(String(secret.id)) || secretRow(template, secret)),
+  );
   const empty = qs("[data-secret-empty]");
-  if (empty) empty.hidden = secrets.length > 0 || !current;
+  if (empty) empty.hidden = host.childElementCount > 0 || !current;
+  sayReveal();
+}
+
+// The menu's own line says which of the two it would do now.
+function sayReveal() {
+  const label = qs("[data-secret-reveal-all] [data-label]");
+  const all = secrets.length > 0 && secrets.every((secret) => shown.has(secret.id));
+  if (label) label.textContent = all ? "Hide every value" : "Show every value";
+}
+
+function changed(row, yes) {
+  row.toggleAttribute("data-changed", yes);
+  qs("[data-secret-save]", row).hidden = !yes;
 }
 
 function secretRow(template, secret) {
@@ -282,7 +321,10 @@ function addSecret() {
   if (!host || !template) return;
   const row = secretRow(template, { id: 0, key: "", value: "" });
   qs("[data-secret-value]", row).type = "text";
-  host.append(row);
+  changed(row, true);
+  // At the top, beside the button that made it: at the end of forty rows it was
+  // off the bottom of the screen.
+  host.prepend(row);
   qs("[data-secret-empty]").hidden = true;
   qs("[data-secret-key]", row).focus();
 }
@@ -300,6 +342,7 @@ async function saveSecret(row) {
       body: JSON.stringify({ env_id: current, key, value }),
     });
     status("");
+    changed(row, false);
     await reload();
   } catch (failure) {
     status(failure.message);
@@ -312,6 +355,7 @@ async function removeSecret(row) {
   // An unsaved row is just markup — nothing to confirm and nothing to call.
   if (!id) {
     row.remove();
+    qs("[data-secret-empty]").hidden = Boolean(qs("[data-secret-id]", qs("[data-secret-rows]")));
     return;
   }
   const agreed = await ask({
@@ -332,83 +376,101 @@ async function removeSecret(row) {
 // Import and export
 // ---------------------------------------------------------------------------
 
-function importPanel() { return qs("[data-secret-import]"); }
+// What is being imported into, and what the server said it would do. Held rather
+// than read off the page at the press, so the environment that was checked is the
+// one that is written.
+let importing = { env: 0, plan: null };
 
-// Opened as a modal: pasting a file is one transaction, and the rows behind it
-// are not part of it. Everything is reset on the way in, because a report left
-// over from the last paste is a report about a file that is no longer there.
-function openImport(panel) {
-  qs("[data-secret-import-text]", panel).value = "";
-  qs("[data-secret-import-prune]", panel).checked = false;
-  qs("[data-secret-import-status]", panel).textContent = "";
-  const report = qs("[data-secret-import-report]", panel);
-  report.replaceChildren();
-  report.hidden = true;
-  panel.showModal();
-  qs("[data-secret-import-text]", panel).focus();
+function openImport() {
+  const form = openWizard("secret-import");
+  if (!form) return;
+  form.reset();
+  importing = { env: current, plan: null };
+  const env = envs.find((entry) => entry.id === current);
+  qs("[data-secret-import-title]").textContent = `Import into ${env.workspace} / ${env.name}`;
 }
 
-async function runImport(dryRun) {
-  const panel = importPanel();
-  const text = qs("[data-secret-import-text]", panel).value;
-  const prune = qs("[data-secret-import-prune]", panel).checked;
-  const note = qs("[data-secret-import-status]", panel);
-  if (!text.trim()) {
-    note.textContent = "Paste something first.";
+const importCall = (dryRun) => request("/api/secrets/import", {
+  method: "POST", headers: adminHeaders(),
+  body: JSON.stringify({
+    env_id: importing.env,
+    text: qs("[data-secret-import-text]").value,
+    prune: qs("[data-secret-import-prune]").checked,
+    dry_run: dryRun,
+  }),
+});
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// The check: the same call with dry_run, asked again every time the step is
+// opened, so going back and changing the file cannot leave an old answer up.
+async function checkImport() {
+  const host = qs("[data-secret-import-report]");
+  const asked = importing = { env: importing.env, plan: null };
+  submitLabel("secret-import", "Import");
+  host.replaceChildren(el("p", "text-muted-foreground", "Reading the file…"));
+  try {
+    const plan = await importCall(true);
+    // Somebody went back and changed the file while this was being read.
+    if (importing !== asked) return;
+    importing.plan = plan;
+  } catch (failure) {
+    if (importing !== asked) return;
+    host.replaceChildren(el("p", "text-destructive", failure.message));
     return;
   }
-  try {
-    const result = await request("/api/secrets/import", {
-      method: "POST", headers: adminHeaders(),
-      body: JSON.stringify({ env_id: current, text, prune, dry_run: dryRun }),
-    });
-    note.textContent = "";
-    reportImport(result);
-    if (dryRun) return;
-    // The modal stays open on what it did. Closing on success would replace
-    // the one screen that says which keys changed and which lines were
-    // skipped with a table that does not, and those names are the reason the
-    // report is worth printing at all.
-    note.textContent = "Imported.";
-    qs("[data-secret-import-text]", panel).value = "";
-    await reload();
-  } catch (failure) {
-    note.textContent = failure.message;
-  }
+  const { added, changed: moved, unchanged, pruned, skipped } = importing.plan;
+  const groups = [
+    ["Lines guard cannot read", (skipped || []).map((skip) => `line ${skip.line}: ${skip.reason} — ${skip.text}`), true],
+    ["Deleted", pruned, true],
+    ["Changed", moved],
+    ["New", added],
+    ["Already the same", unchanged],
+  ].filter(([, names]) => names?.length);
+  host.replaceChildren(...groups.map(([label, names, danger]) => {
+    const group = qs("[data-secret-import-group]").content.firstElementChild.cloneNode(true);
+    qs("[data-name]", group).textContent = label;
+    qs("[data-count]", group).textContent = names.length;
+    const items = qs("[data-items]", group);
+    items.toggleAttribute("data-danger", Boolean(danger));
+    // Named rather than counted: "3 lines skipped" sends somebody back to a
+    // hundred-line file to work out which three.
+    items.replaceChildren(...names.map((name) => el("li", "", name)));
+    return group;
+  }));
+  if (!groups.length) host.replaceChildren(el("p", "text-muted-foreground", "There is nothing in this file guard can use."));
+  const writes = added.length + moved.length;
+  submitLabel("secret-import", [writes && `Import ${plural(writes, "value")}`, pruned.length && `delete ${pruned.length}`].filter(Boolean).join(" and ") || "Import");
 }
 
-// What it did, or would do, named rather than counted. "3 lines skipped" sends
-// somebody back to a hundred-line file to work out which three.
-function reportImport(result) {
-  const host = qs("[data-secret-import-report]");
-  if (!host) return;
-  const lines = [];
-  const summary = el("p", "font-medium",
-    `${result.dry_run ? "Would add" : "Added"} ${result.added.length}, ` +
-    `${result.dry_run ? "change" : "changed"} ${result.changed.length}, ` +
-    `${result.unchanged.length} already the same` +
-    (result.pruned.length ? `, ${result.dry_run ? "delete" : "deleted"} ${result.pruned.length}` : ""));
-  lines.push(summary);
-  for (const [label, names, tone] of [
-    ["New", result.added, "text-muted-foreground"],
-    ["Changed", result.changed, "text-muted-foreground"],
-    ["Deleted", result.pruned, "text-destructive"],
-  ]) {
-    if (!names.length) continue;
-    lines.push(el("p", `font-mono ${tone}`, `${label}: ${names.join(", ")}`));
-  }
-  for (const skip of result.skipped || []) {
-    lines.push(el("p", "text-destructive", `line ${skip.line}: ${skip.reason} — ${skip.text}`));
-  }
-  host.replaceChildren(...lines);
-  host.hidden = false;
-}
+wizard("secret-import", {
+  enter(step) { if (step === 1) checkImport(); },
+  check(step) {
+    if (step !== 1) return "";
+    if (!importing.plan) return "Guard has not read the file yet.";
+    const { added, changed: moved, pruned } = importing.plan;
+    return added.length + moved.length + pruned.length ? "" : "This would change nothing.";
+  },
+  async submit(form) {
+    const done = await importCall(false);
+    closeWizard("secret-import");
+    // Forty live values were in that box.
+    form.reset();
+    await reload();
+    status([
+      done.added.length && `${done.added.length} added`,
+      done.changed.length && `${done.changed.length} changed`,
+      done.pruned.length && `${done.pruned.length} deleted`,
+      done.skipped?.length && `${plural(done.skipped.length, "line")} skipped`,
+    ].filter(Boolean).join(", ") + ".", true);
+  },
+});
 
 async function exportEnv() {
   try {
     const answer = await request(`/api/secrets/export?env=${current}`, { headers: adminHeaders() });
     await navigator.clipboard?.writeText(answer.text);
-    status(`${answer.env} copied as .env text — it is in your clipboard in plain text.`);
+    status(`${answer.env} is on your clipboard as .env text, every value readable.`, true);
   } catch (failure) {
     status(failure.message);
   }
@@ -485,14 +547,14 @@ function openCompare(mode) {
   qs("[data-compare-picker]", panel).hidden = mode === "duplicate";
   qs("[data-compare-copy-all]", panel).hidden = mode !== "duplicate";
   qs("[data-compare-title]", panel).textContent = mode === "duplicate"
-    ? "Duplicate an environment"
+    ? "Copy values to another environment"
     : "Compare environments";
   qs("[data-compare-blurb]", panel).textContent = mode === "duplicate"
-    ? "An arrow copies that one value into the environment on the right; the × deletes it from there. Values already the same are shown with a ×, because there is nothing left to copy."
-    : "Read only. A cell is green when every environment here has that key with the same value, amber when they disagree, and red where it is not set at all — which works with the values still masked.";
+    ? "The arrow copies one value into the environment on the right. The bin deletes it from there."
+    : "The colours answer without showing a value, so this is safe on a shared screen.";
   renderComparePair();
   renderComparePicker();
-  panel.showModal();
+  openSheet("secret-compare");
   loadComparison();
 }
 
@@ -512,14 +574,11 @@ function renderComparePair() {
 function renderComparePicker() {
   const host = qs("[data-compare-picker]", comparePanel());
   host.replaceChildren(...envs.map((env) => {
-    const chosen = comparePick.includes(env.id);
-    const chip = el("label", `flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-xs ${
-      chosen ? "border-primary/50 bg-primary/10 text-foreground" : "border-border text-muted-foreground"}`);
-    const box = el("input", "cn-checkbox size-3.5");
-    box.type = "checkbox";
-    box.checked = chosen;
+    const chip = qs("[data-compare-pick-template]").content.firstElementChild.cloneNode(true);
+    const box = qs("[data-compare-env]", chip);
+    box.checked = comparePick.includes(env.id);
     box.dataset.compareEnv = env.id;
-    chip.append(box, env.name);
+    qs("[data-name]", chip).textContent = env.name;
     return chip;
   }));
 }
@@ -617,7 +676,7 @@ function comparisonRow(template, row, columns, names, revealed) {
 }
 
 function compareCell(cell, revealed) {
-  const box = el("input", `cn-input h-8 w-full min-w-0 font-mono text-xs ${CELL_TONE[cell.state] || ""}`);
+  const box = el("input", `cn-input h-9 w-full min-w-0 border font-mono text-xs ${CELL_TONE[cell.state] || ""}`);
   box.readOnly = true;
   box.spellcheck = false;
   if (cell.state === "missing") {
@@ -733,8 +792,7 @@ function keyRow(template, key) {
   const row = template.content.firstElementChild.cloneNode(true);
   row.dataset.keyId = key.id;
   qs("[data-key-name]", row).textContent = key.name;
-  qs("[data-key-workspace]", row).textContent = key.workspace || "";
-  qs("[data-key-env]", row).textContent = key.env_name || "";
+  qs("[data-key-scope]", row).textContent = [key.workspace, key.env_name].filter(Boolean).join(" / ");
   qs("[data-key-prefix]", row).textContent = `${key.prefix}…`;
   // A key that can change an environment says so in the list, because "which
   // of these eleven tokens could have rewritten production" is the question
@@ -747,58 +805,75 @@ function keyRow(template, key) {
   // Never used is a sentence, not a blank: a key nobody has spent since March
   // is one that can go, and an empty column cannot say that.
   const used = key.last_used_at && !key.last_used_at.startsWith("0001");
-  qs("[data-key-used]", row).textContent = used ? relativeTime(key.last_used_at) : "never";
+  qs("[data-key-used]", row).textContent = used ? `Used ${relativeTime(key.last_used_at)}` : "Never used";
   return row;
 }
 
-// Minting is two presses rather than one press and a checkbox: what a key may
-// do is fixed when it is made — there is no endpoint that promotes one later,
-// because a token already pasted into three deployments quietly gaining the
-// ability to empty an environment is not a thing to make possible. So the
-// permission is the button that was pressed, and the read key stays the easy
-// one to reach for.
-async function addKey(canWrite = false) {
-  if (!current) return;
-  const env = envs.find((entry) => entry.id === current);
-  const scope = env ? `${env.workspace}/${env.name}` : "this environment";
-  const name = prompt(
-    canWrite
-      ? `What holds this key? (reads AND writes ${scope})`
-      : `What holds this key? (reads ${scope})`,
-    "");
-  if (name === null || !name.trim()) return;
-  if (canWrite) {
-    const agreed = await ask({
-      title: `A key that can change ${scope}?`,
-      body: "It may set and remove any value in that environment, from wherever guard's port is reachable. "
-        + "Nothing can take that back except revoking it.",
-      detail: "It only works where GUARD_SECRETS_API is on. Reading needs neither.",
-      confirm: "Mint write key",
-    });
-    if (!agreed) return;
-  }
-  try {
+// What a key may do is a question of its own rather than a checkbox: it is fixed
+// when the key is made — there is no endpoint that promotes one later, because a
+// token already pasted into three deployments quietly gaining the ability to
+// empty an environment is not a thing to make possible. The wizard opens on read
+// every time, and the button on its last step says which of the two it is making.
+function openKey() {
+  if (!current) { status("Add an environment first."); return; }
+  const form = openWizard("secret-key");
+  if (!form) return;
+  form.reset();
+  const where = qs("[data-secret-key-env]", form);
+  where.replaceChildren(...envs.map((env) => new Option(`${env.workspace} / ${env.name}`, env.id)));
+  where.value = String(current);
+  sayAccess(form);
+}
+
+const mayWrite = (form) => form.elements["secret-key-access"].value === "write";
+
+function sayAccess(form) {
+  qs("[data-secret-key-note]", form).hidden = !mayWrite(form);
+  submitLabel("secret-key", mayWrite(form) ? "Create a key that can write" : "Create key");
+}
+
+wizard("secret-key", {
+  async submit(form) {
+    const where = qs("[data-secret-key-env]", form);
     const minted = await request("/api/secrets/keys", {
       method: "POST", headers: adminHeaders(),
-      body: JSON.stringify({ env_id: current, name: name.trim(), can_write: canWrite }),
+      body: JSON.stringify({
+        env_id: Number(where.value),
+        name: qs("[data-secret-key-name]", form).value.trim(),
+        can_write: mayWrite(form),
+      }),
     });
-    showToken(minted.token);
+    showToken(minted.token, where.selectedOptions[0].text, mayWrite(form));
     forget("secrets.keys");
     forget("secrets.workspaces");
     forget(`secrets.envs.${space}`);
     await refreshSecrets();
-  } catch (failure) {
-    status(failure.message);
+  },
+});
+
+// openSheet closes the wizard on its way: one sheet at a time.
+function showToken(token, scope, canWrite) {
+  qs("[data-secret-token-value]").textContent = token;
+  qs("[data-secret-token-for]").textContent = `It ${canWrite ? "reads and changes" : "reads"} ${scope}, and nothing else.`;
+  qs("[data-secret-token-copy] [data-label]").textContent = "Copy key";
+  openSheet("secret-token");
+}
+
+async function copyTokenFrom(label) {
+  try {
+    await navigator.clipboard.writeText(qs("[data-secret-token-value]").textContent);
+    label.textContent = "Copied";
+  } catch {
+    // Refused, or a page served without TLS, where there is no clipboard at all.
+    // The key is on screen and one press selects the whole of it.
+    label.textContent = "Select it and copy";
   }
 }
 
-function showToken(token) {
-  const panel = qs("[data-secret-token]");
-  if (!panel) return;
-  qs("[data-secret-token-value]", panel).textContent = token;
-  panel.hidden = false;
-  panel.scrollIntoView({ behavior: "smooth", block: "center" });
-}
+// Closed is gone: nothing on the page keeps a live key.
+document.addEventListener("close", (event) => {
+  if (event.target.matches?.("[data-secret-token]")) qs("[data-secret-token-value]").textContent = "";
+}, true);
 
 async function revokeKey(id) {
   const key = keys.find((entry) => entry.id === id);
@@ -849,23 +924,21 @@ document.addEventListener("click", (event) => {
   if (event.target.closest("[data-secret-add]")) { addSecret(); return; }
   if (event.target.closest("[data-secret-export]")) { exportEnv(); return; }
   if (event.target.closest("[data-secret-reveal-all]")) {
-    for (const box of qsa("[data-secret-value]")) box.type = "text";
-    for (const secret of secrets) shown.add(secret.id);
+    const hide = secrets.length > 0 && secrets.every((secret) => shown.has(secret.id));
+    for (const box of qsa("[data-secret-value]")) box.type = hide ? "password" : "text";
+    for (const secret of secrets) if (hide) shown.delete(secret.id); else shown.add(secret.id);
+    sayReveal();
     return;
   }
 
   if (event.target.closest("[data-secret-import-open]")) {
     if (!current) { status("Add an environment first."); return; }
-    openImport(importPanel());
+    openImport();
     return;
   }
-  if (event.target.closest("[data-secret-import-cancel]")) { importPanel().close(); return; }
-  if (event.target.closest("[data-secret-import-check]")) { runImport(true); return; }
-  if (event.target.closest("[data-secret-import-apply]")) { runImport(false); return; }
 
   if (event.target.closest("[data-secret-compare-open]")) { openCompare("compare"); return; }
   if (event.target.closest("[data-secret-duplicate-open]")) { openCompare("duplicate"); return; }
-  if (event.target.closest("[data-compare-close]")) { comparePanel().close(); return; }
   if (event.target.closest("[data-compare-copy-all]")) { copyEveryDifference(); return; }
   if (event.target.closest("[data-compare-swap]")) {
     comparePick = [comparePick[1], comparePick[0]];
@@ -884,22 +957,13 @@ document.addEventListener("click", (event) => {
     return;
   }
 
-  // The write button first: it is inside no other, but closest() would match
-  // the plain one if the attributes ever shared a prefix, and the order is
-  // free insurance against that.
-  if (event.target.closest("[data-key-add-write]")) { addKey(true); return; }
-  if (event.target.closest("[data-key-add]")) { addKey(); return; }
+  if (event.target.closest("[data-key-add]")) { openKey(); return; }
   const revoke = event.target.closest("[data-key-revoke]");
   if (revoke) { revokeKey(Number(revoke.closest("[data-key-id]").dataset.keyId)); return; }
 
-  if (event.target.closest("[data-secret-token-copy]")) {
-    navigator.clipboard?.writeText(qs("[data-secret-token-value]").textContent);
-    return;
-  }
-  if (event.target.closest("[data-secret-token-done]")) {
-    const panel = qs("[data-secret-token]");
-    qs("[data-secret-token-value]", panel).textContent = "";
-    panel.hidden = true;
+  const copyToken = event.target.closest("[data-secret-token-copy]");
+  if (copyToken) {
+    copyTokenFrom(qs("[data-label]", copyToken));
     return;
   }
 
@@ -913,6 +977,7 @@ document.addEventListener("click", (event) => {
     box.type = box.type === "password" ? "text" : "password";
     if (box.type === "text") shown.add(id);
     else shown.delete(id);
+    sayReveal();
     return;
   }
   if (event.target.closest("[data-secret-copy]")) {
@@ -972,6 +1037,16 @@ document.addEventListener("change", (event) => {
   shown.clear();
   renderWorkspaces();
   loadEnvs().then(() => Promise.all([loadValues(), loadKeys()])).catch((failure) => status(failure.message));
+});
+
+// Save is on a row only once there is something in it to save.
+document.addEventListener("input", (event) => {
+  if (!event.target.matches("[data-secret-key], [data-secret-value]")) return;
+  changed(event.target.closest("[data-secret-id]"), true);
+});
+
+document.addEventListener("change", (event) => {
+  if (event.target.name === "secret-key-access") sayAccess(event.target.form);
 });
 
 // Enter saves the row it was typed in, because a table of one-line values is a

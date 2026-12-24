@@ -24,19 +24,10 @@ templ Head() {
 }
 
 templ Page() {
-	@components.SettingsShell("/settings/backup", "Workspace", "Settings", "Manage Guard's storage, configuration, and administrative controls.") {
-				<div>
-					<p class="text-xs font-semibold uppercase tracking-[.22em] text-primary">Import &amp; export</p>
-					<h2 class="mt-2 text-2xl font-semibold tracking-tight">Backup</h2>
-					<p class="mt-2 text-muted-foreground">
-						One file with everything this instance was configured with — machines, commands,
-						environments, cloud accounts, saved views, alert rules, secrets, members and stored
-						settings. Logs, traces and metrics stay behind, with the run history and open sessions.
-					</p>
-					<p data-backup-sections class="mt-2 text-sm text-muted-foreground">
+	@components.SettingsShell("/settings/backup") {
+					<p data-backup-sections class="text-sm text-muted-foreground">
 						<span data-backup-loading>Loading…</span>
 					</p>
-				</div>
 				<div class="grid gap-4 xl:grid-cols-2">
 					@card.Card(card.Props{Class: "h-full"}) {
 						@card.Header() {
@@ -57,7 +48,7 @@ templ Page() {
 									@input.Input(input.Props{
 										ID:          "backup-passphrase",
 										Type:        "password",
-										Placeholder: "Words you will still have when you need this file",
+										Placeholder: "Words you will remember",
 										Attributes:  templ.Attributes{"data-backup-passphrase": true, "autocomplete": "new-password"},
 									})
 									@field.Description() {

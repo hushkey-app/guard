@@ -127,6 +127,26 @@ func (p provider) DeleteTag(ctx context.Context, creds cloud.Credentials, regist
 	return p.client.DeleteTag(ctx, found, repo, tag)
 }
 
+func (p provider) Artifacts(ctx context.Context, creds cloud.Credentials, registry string, repo cloud.Repository) ([]cloud.Artifact, error) {
+	return p.client.Artifacts(ctx, creds.Key, registry, repo.Image)
+}
+
+func (p provider) Manifests(ctx context.Context, creds cloud.Credentials, registry, repo string, digests []string) (map[string]cloud.Manifest, error) {
+	found, err := p.resolve(ctx, creds.Key, registry)
+	if err != nil {
+		return nil, err
+	}
+	return p.client.Manifests(ctx, found, repo, digests)
+}
+
+func (p provider) DeleteArtifact(ctx context.Context, creds cloud.Credentials, registry, repo, digest string) error {
+	found, err := p.resolve(ctx, creds.Key, registry)
+	if err != nil {
+		return err
+	}
+	return p.client.DeleteArtifact(ctx, found, repo, digest)
+}
+
 // resolve finds one registry under one key, which is the only way to reach
 // its docker credentials.
 func (p provider) resolve(ctx context.Context, apiKey, registryID string) (Registry, error) {

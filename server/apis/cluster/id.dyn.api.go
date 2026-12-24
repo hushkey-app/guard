@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/hushkey-app/guard/internal/telemetry/model"
+	"github.com/hushkey-app/guard/server/apis/fleet"
 	"github.com/hushkey-app/guard/server/apis/store"
 	"github.com/mirairoad/howl-go/core/api"
 )
@@ -34,6 +35,9 @@ var Read = api.Define(api.Spec[api.None, api.None, model.Node]{
 		if errors.Is(err, sql.ErrNoRows) {
 			return model.Node{}, api.NotFound("no machine with that id")
 		}
-		return node, err
+		if err != nil {
+			return model.Node{}, err
+		}
+		return fleet.Attach(node), nil
 	},
 })

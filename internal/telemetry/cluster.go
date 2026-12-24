@@ -170,12 +170,26 @@ CREATE INDEX idx_cluster_snapshots_node ON cluster_snapshots(node_id);`); err !=
 		"provider":             "TEXT NOT NULL DEFAULT ''",
 		"provider_account_id":  "INTEGER NOT NULL DEFAULT 0",
 		"provider_instance_id": "TEXT NOT NULL DEFAULT ''",
+		// Whether a linked machine is called what the provider calls it, and
+		// what it was called before that last changed it.
+		"name_follows": "INTEGER NOT NULL DEFAULT 1",
+		"name_was":     "TEXT NOT NULL DEFAULT ''",
 	} {
 		if existing[column] {
 			continue
 		}
 		if _, err := db.Exec(fmt.Sprintf(`ALTER TABLE cluster_nodes ADD COLUMN %s %s`, column, definition)); err != nil {
 			return fmt.Errorf("add %s: %w", column, err)
+		}
+	}
+
+	// Machines linked before names followed anything. One imported from the
+	// account took its name from there and has only gone stale since, so it
+	// follows. One with no address was never imported: somebody typed its name
+	// and linked it afterwards, and that name is theirs.
+	if !existing["name_follows"] {
+		if _, err := db.Exec(`UPDATE cluster_nodes SET name_follows = 0 WHERE domain = ''`); err != nil {
+			return fmt.Errorf("keep typed names: %w", err)
 		}
 	}
 
@@ -309,6 +323,16 @@ CREATE INDEX IF NOT EXISTS idx_cluster_runs_node ON cluster_runs(node_id, ran_at
 			return fmt.Errorf("add %s: %w", column, err)
 		}
 	}
+	// Machines imported from a cloud account used to arrive paused, and no page
+	// had a way to start them, so guard has never read a figure from one. Except
+	// where a schedule is waiting on it: that is a copy somebody has not pointed
+	// anywhere yet, and starting it would run its jobs on the wrong box.
+	if !existing["name_follows"] {
+		if _, err := db.Exec(`UPDATE cluster_nodes SET enabled = 1 WHERE enabled = 0 AND provider_instance_id <> ''
+AND NOT EXISTS (SELECT 1 FROM cluster_actions a WHERE a.node_id = cluster_nodes.id AND a.schedule <> '')`); err != nil {
+			return fmt.Errorf("start imported machines: %w", err)
+		}
+	}
 	// And the same for the runs table, whose one added column is what an ad-hoc
 	// command line stores: there is no action row to read the command from.
 	runColumn := map[string]bool{}
@@ -404,19 +428,25 @@ LENGTH(COALESCE(ssh_password,'')) > 0,locked,enabled,interval_seconds,created_at
 LENGTH(COALESCE(icon,'')) > 0,COALESCE(tags,'[]'),
 COALESCE(provider,''),COALESCE(provider_account_id,0),COALESCE(provider_instance_id,''),
 COALESCE(stats_interval_seconds,0),COALESCE(node_group,''),
-COALESCE(public_name,''),COALESCE(public,0)`
+COALESCE(public_name,''),COALESCE(public,0),name_follows,name_was`
 
 func scanNode(scan func(...any) error) (Node, error) {
 	var node Node
 	var created, updated int64
 	var tags string
+	var follows bool
 	err := scan(&node.ID, &node.Name, &node.URL, &node.Domain, &node.InternalURL, &node.HealthPath,
 		&node.SSHAddress, &node.SSHFingerprint, &node.HasPassword, &node.Locked, &node.Enabled, &node.IntervalSeconds,
 		&created, &updated, &node.HasIcon, &tags,
 		&node.Provider, &node.ProviderAccountID, &node.ProviderInstanceID, &node.StatsIntervalSeconds,
-		&node.Group, &node.PublicName, &node.Public)
+		&node.Group, &node.PublicName, &node.Public, &follows, &node.NameWas)
 	if err != nil {
 		return node, err
+	}
+	// Said only where it means something. A machine with nothing to follow
+	// carrying "follows: true" is a question somebody has to go and answer.
+	if node.Linked() {
+		node.NameFollows = &follows
 	}
 	// A row written before tags existed, or by hand, must not take the whole
 	// cluster list down with it: an unreadable list is no tags, not an error.
@@ -535,7 +565,12 @@ func (s *Store) Node(id int64) (Node, error) {
 	}
 	node.Env = envStates[id]
 	node.Env.Count = envCounts[id]
-	return node, s.attachChecks(&node)
+	if err := s.attachChecks(&node); err != nil {
+		return node, err
+	}
+	// The same as the list, because /cluster/{id} draws the same card: without
+	// this the page about one machine is the one page that never shows its CPU.
+	return node, s.attachStats(&node)
 }
 
 func (s *Store) attachChecks(node *Node) error {
@@ -649,14 +684,17 @@ func (s *Store) SaveNode(node Node) (Node, error) {
 		// carries the whole node back from a form — cannot repoint or drop it by
 		// leaving a field out.
 		provider, accountID, instanceID := normaliseLink(node.Provider, node.ProviderAccountID, node.ProviderInstanceID)
+		// A machine that arrives linked took its name from the instance, so it
+		// keeps taking it, unless whoever added it said otherwise.
+		follows := instanceID != "" && (node.NameFollows == nil || *node.NameFollows)
 		result, err := s.db.Exec(`INSERT INTO cluster_nodes
 (name,url,domain,internal_url,health_path,ssh_address,ssh_password,locked,enabled,interval_seconds,tags,
 stats_interval_seconds,provider,provider_account_id,provider_instance_id,node_group,public_name,public,
-created_at_ns,updated_at_ns)
-VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+name_follows,created_at_ns,updated_at_ns)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			node.Name, node.URL, node.Domain, node.InternalURL, node.HealthPath, node.SSHAddress, sealedPassword,
 			node.Locked, node.Enabled, node.IntervalSeconds, tags, node.StatsIntervalSeconds,
-			provider, accountID, instanceID, node.Group, node.PublicName, node.Public, now, now)
+			provider, accountID, instanceID, node.Group, node.PublicName, node.Public, follows, now, now)
 		if err != nil {
 			return Node{}, err
 		}
@@ -692,10 +730,11 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		node.Locked = true
 	}
 
-	result, err := s.db.Exec(`UPDATE cluster_nodes SET name=?,url=?,domain=?,internal_url=?,health_path=?,
+	follows, was := nameAfterSave(&node, current)
+	result, err := s.db.Exec(`UPDATE cluster_nodes SET name=?,name_follows=?,name_was=?,url=?,domain=?,internal_url=?,health_path=?,
 ssh_address=?,locked=?,enabled=?,interval_seconds=?,stats_interval_seconds=?,tags=?,node_group=?,
 public_name=?,public=?,updated_at_ns=? WHERE id=?`,
-		node.Name, node.URL, node.Domain, node.InternalURL, node.HealthPath, node.SSHAddress,
+		node.Name, follows, was, node.URL, node.Domain, node.InternalURL, node.HealthPath, node.SSHAddress,
 		node.Locked, node.Enabled, node.IntervalSeconds, node.StatsIntervalSeconds, tags, node.Group,
 		node.PublicName, node.Public, now, node.ID)
 	if err != nil {
@@ -734,6 +773,35 @@ public_name=?,public=?,updated_at_ns=? WHERE id=?`,
 		}
 	}
 	return s.Node(node.ID)
+}
+
+// nameAfterSave settles what a save does to a machine's name: whether it still
+// follows the provider's, and what "was called" says. It may change node.Name.
+//
+// Every save carries the whole machine back, so the name in it is often just the
+// one the page happened to be holding. While a machine follows, that name is
+// ignored: the page may have been open since before the rename.
+func nameAfterSave(node *Node, current Node) (follows bool, was string) {
+	was = current.NameWas
+	if current.Linked() {
+		follows = *current.NameFollows
+		switch {
+		case node.NameFollows != nil:
+			follows = *node.NameFollows
+		case node.Name != current.Name:
+			// A caller that says nothing about following and sends a different
+			// name has typed one.
+			follows = false
+		}
+		if follows {
+			node.Name = current.Name
+		}
+	}
+	if node.Name != current.Name {
+		// Typed over, so there is nothing left to go back to.
+		was = ""
+	}
+	return follows, was
 }
 
 // normaliseLink makes the three link columns agree with each other. Half a
@@ -784,10 +852,22 @@ func (s *Store) LinkNode(nodeID int64, link model.ProviderLink) (Node, error) {
 			return Node{}, errors.New("no such cloud account")
 		}
 	}
-	if _, err := s.db.Exec(`UPDATE cluster_nodes SET provider=?,provider_account_id=?,provider_instance_id=?,updated_at_ns=?
-WHERE id=?`, provider, accountID, instanceID, time.Now().UTC().UnixNano(), nodeID); err != nil {
+	// A machine linked by hand already has a name, and it was chosen. It follows
+	// the provider's from here only when that is what it is called; linking is
+	// not renaming.
+	follows := instanceID != "" && link.Name != "" && link.Name == node.Name
+	if node.Linked() && node.ProviderInstanceID == instanceID && node.ProviderAccountID == accountID {
+		follows = *node.NameFollows
+	}
+	if _, err := s.db.Exec(`UPDATE cluster_nodes SET provider=?,provider_account_id=?,provider_instance_id=?,
+name_follows=?,name_was='',updated_at_ns=? WHERE id=?`, provider, accountID, instanceID, follows,
+		time.Now().UTC().UnixNano(), nodeID); err != nil {
 		return Node{}, err
 	}
+	// The overview draws machines out of the topology, and one that still said
+	// "not linked" half a minute after somebody linked it reads as a press that
+	// did not work.
+	s.topology.invalidate()
 	// An unlinked machine keeps no record of snapshots taken through a link
 	// that no longer exists: the images are still the account's, and guard
 	// claiming them for a machine it can no longer identify would be a lie

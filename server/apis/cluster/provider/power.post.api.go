@@ -5,6 +5,7 @@ import (
 
 	"github.com/hushkey-app/guard/internal/vultr"
 	"github.com/hushkey-app/guard/server/apis/cloud"
+	"github.com/hushkey-app/guard/server/apis/fleet"
 	"github.com/mirairoad/howl-go/core/api"
 )
 
@@ -48,6 +49,9 @@ var Power = api.Define(api.Spec[api.None, PowerRequest, api.None]{
 		if err != nil {
 			return api.None{}, cloud.Fail(err)
 		}
+		// Watched closely for the next minute or so: the switch answers long
+		// before the machine has moved.
+		fleet.Get().Stir()
 		return api.None{}, nil
 	},
 })

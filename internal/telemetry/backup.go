@@ -67,6 +67,7 @@ var backupTables = []backupTable{
 	{name: "auth_members", group: "Access", label: "Members"},
 	{name: "webhooks", group: "Alerts", label: "Destinations", sealed: []string{"token"}},
 	{name: "provider_accounts", group: "Cloud", label: "Cloud accounts", sealed: []string{"api_key", "s3_secret"}},
+	{name: "registry_retention", group: "Cloud", label: "Registry clean-up"},
 	{name: "cluster_nodes", group: "Cluster", label: "Machines", sealed: []string{"ssh_password"}},
 	{name: "cluster_actions", group: "Cluster", label: "Commands"},
 	{name: "cluster_assignments", group: "Cluster", label: "Service placements"},
@@ -85,6 +86,8 @@ var backupTables = []backupTable{
 	{name: "secret_envs", group: "Secrets", label: "Environments"},
 	{name: "secrets", group: "Secrets", label: "Secrets", sealed: []string{"value"}},
 	{name: "secret_keys", group: "Secrets", label: "Vault keys"},
+	{name: "assistant", group: "Assistant", label: "OpenAI key and limit", sealed: []string{"api_key"}},
+	{name: "agent_keys", group: "Assistant", label: "Agent keys"},
 }
 
 // backupExcluded is everything a backup deliberately leaves behind, named so
@@ -109,7 +112,9 @@ var backupExcluded = []string{
 	"cluster_monitor_state",
 	"deploy_runs",
 	"deploy_run_instances",
+	"registry_sweeps",
 	"secret_reads",
+	"assistant_usage",
 	"auth_sessions",
 	"auth_states",
 }
@@ -518,6 +523,9 @@ func (s *Store) RestoreBackup(doc model.Backup, passphrase string) (model.Restor
 		return report, err
 	}
 	if _, err := tx.Exec(`UPDATE views SET alert_firing = 0, alert_since_ns = 0, alert_alerted_ns = 0, alert_value = 0, alert_series = ''`); err != nil {
+		return report, err
+	}
+	if _, err := tx.Exec(`UPDATE registry_retention SET alerted_ns = 0`); err != nil {
 		return report, err
 	}
 	if err := tx.Commit(); err != nil {

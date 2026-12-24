@@ -203,7 +203,7 @@ func configRow() templ.Component {
 			templ_7745c5c3_Var7 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<template data-config-row-template><div data-config-row class=\"space-y-2\"><div class=\"flex flex-wrap items-baseline gap-2\"><label data-config-label class=\"text-sm font-medium\"></label> <code data-config-name class=\"font-mono text-xs text-muted-foreground\"></code> <span data-config-source class=\"rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground\"></span> <span data-config-pending hidden class=\"rounded-full border border-border px-2 py-0.5 text-[11px] text-warning\">saved · restart to apply</span></div><div class=\"flex items-stretch gap-2\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<template data-config-row-template><div data-config-row class=\"space-y-2\"><div class=\"flex flex-wrap items-baseline gap-2\"><label data-config-label class=\"text-sm font-medium\"></label> <code data-config-name class=\"font-mono text-xs text-muted-foreground\"></code> <span data-config-source class=\"rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground\"></span> <span data-config-pending hidden class=\"rounded-full border border-border px-2 py-0.5 text-xs text-warning\">saved · restart to apply</span></div><div class=\"flex items-stretch gap-2\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -300,7 +300,7 @@ func configRow() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</div><textarea data-config-textarea hidden rows=\"6\" class=\"cn-input min-h-[8rem] w-full font-mono text-xs\" autocomplete=\"off\" spellcheck=\"false\"></textarea><!-- What a filled-in value looks like, under the box where it is read\n\t\t\t     as a shape rather than as a sentence. Removed by config.js on the\n\t\t\t     rows that have none, so it never leaves an empty line. --><p data-config-example hidden class=\"font-mono text-[11px] text-muted-foreground\"><span class=\"not-italic text-muted-foreground/70\">e.g.</span> <span data-config-example-value></span></p><p data-config-help class=\"text-xs text-muted-foreground\"></p></div></template>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</div><textarea data-config-textarea hidden rows=\"6\" class=\"cn-input min-h-[8rem] w-full font-mono text-xs\" autocomplete=\"off\" spellcheck=\"false\"></textarea><!-- What a filled-in value looks like, under the box where it is read\n\t\t\t     as a shape rather than as a sentence. Removed by config.js on the\n\t\t\t     rows that have none, so it never leaves an empty line. --><p data-config-example hidden class=\"font-mono text-xs text-muted-foreground\"><span class=\"not-italic text-muted-foreground/70\">e.g.</span> <span data-config-example-value></span></p><p data-config-help class=\"text-xs text-muted-foreground\"></p></div></template>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

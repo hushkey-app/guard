@@ -15,18 +15,24 @@ import (
 
 	"github.com/hushkey-app/guard/internal/remote"
 	"github.com/hushkey-app/guard/internal/telemetry/model"
+	"github.com/hushkey-app/guard/server/apis/collector"
+	"github.com/hushkey-app/guard/server/apis/fleet"
 	"github.com/hushkey-app/guard/server/apis/prober"
 	"github.com/hushkey-app/guard/server/apis/runner"
 	"github.com/hushkey-app/guard/server/apis/store"
 	"github.com/mirairoad/howl-go/core/api"
 )
 
-// wake nudges the scheduler after the node list changes, so an edit takes
-// effect while its author is still looking at the page. Nil-safe: a guard
-// running without a prober — a test server — simply has nothing to nudge.
-func wake() {
+// wake nudges the loops after the node list changes, so an edit takes effect
+// while its author is still looking at the page. The machines it names are read
+// over SSH now rather than when they are next due. Nil-safe: a guard running
+// without the loops — a test server — simply has nothing to nudge.
+func wake(sample ...int64) {
 	if p := prober.Get(); p != nil {
 		p.Wake()
+	}
+	if c := collector.Get(); c != nil {
+		c.Wake(sample...)
 	}
 }
 
@@ -134,6 +140,11 @@ func execute(ctx context.Context, nodeID int64, command string) (model.Run, erro
 var List = api.Define(api.Spec[api.None, api.None, []model.Node]{
 	Name: "Cluster",
 	Handler: func(r *api.Request[api.None, api.None]) ([]model.Node, error) {
-		return store.Get().Nodes()
+		nodes, err := store.Get().Nodes()
+		if err != nil {
+			return nil, err
+		}
+		fleet.Get().Attach(nodes)
+		return nodes, nil
 	},
 })

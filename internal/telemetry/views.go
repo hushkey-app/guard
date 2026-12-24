@@ -469,6 +469,8 @@ func resolveField(ref string) (expr, error) {
 		column = "timestamp_ns"
 	case "value":
 		column = "metric_value"
+	case "message_shape":
+		column = "guard_message_shape(message)"
 	}
 	return expr{sql: column, typ: info.Type}, nil
 }

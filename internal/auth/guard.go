@@ -134,7 +134,9 @@ func (s *Service) identify(w http.ResponseWriter, r *http.Request) (model.Viewer
 		s.clear(w, r)
 		return model.Viewer{}, model.Member{}, false
 	}
-	return session.Viewer(), member, true
+	viewer := session.Viewer()
+	viewer.Role = member.Role
+	return viewer, member, true
 }
 
 // machine reports a caller holding GUARD_TOKEN: an exporter, the seed tool,
@@ -200,8 +202,13 @@ func (s *Service) Authorize(r *http.Request, roles []string) error {
 	}
 	if !s.Enabled() {
 		if s.cfg.APIToken == "" {
-			slog.Warn("GUARD_TOKEN is unset and nobody has to sign in — write endpoints are open",
-				slog.String("path", r.URL.Path), slog.Any("roles", roles))
+			// Said about a change, not about a read: the job queue's page asks
+			// again every second or two, and a warning per ask buries the one
+			// that says something was changed.
+			if r.Method != http.MethodGet {
+				slog.Warn("GUARD_TOKEN is unset and nobody has to sign in — write endpoints are open",
+					slog.String("path", r.URL.Path), slog.Any("roles", roles))
+			}
 			return nil
 		}
 		return api.Unauthorized("a valid bearer token is required")
@@ -225,6 +232,22 @@ func Viewer(ctx context.Context) model.Viewer { return state.Get[model.Viewer](c
 // Member is the signed-in person's place on the list, for an endpoint that
 // needs to know whether they are an admin.
 func Member(ctx context.Context) (model.Member, bool) { return state.From[model.Member](ctx) }
+
+// MayNameSuperAdmin reports whether this request may change who the super admin
+// is. Once there is one, only they may: otherwise any admin could make
+// themselves it, and "one, and nobody can remove them" would be a rule with a
+// text box beside it.
+//
+// It says who does what, and is not a wall. GUARD_TOKEN is a machine and is let
+// through here as it is everywhere, and an admin of guard has a terminal on the
+// machines it watches.
+func (s *Service) MayNameSuperAdmin(ctx context.Context) bool {
+	if !s.HasSuperAdmin() {
+		return true
+	}
+	member, signedIn := Member(ctx)
+	return !signedIn || member.IsSuperAdmin()
+}
 
 // Login is the login page's view model.
 func Login(ctx context.Context) model.LoginView { return state.Get[model.LoginView](ctx) }

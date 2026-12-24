@@ -3,6 +3,7 @@ package components
 import (
 	"github.com/axadrn/shadcn-templ/v2/components/button"
 	"github.com/axadrn/shadcn-templ/v2/components/input"
+	"github.com/hushkey-app/guard/client/ui"
 )
 
 // Builder is the panel editor: a slide-over with the query on the left and a
@@ -18,88 +19,113 @@ import (
 // size and choosing "Histogram" reveals the bucket count. The alternative — one
 // form with every control always visible — is a form where most of the fields
 // do nothing, and no label can tell you which.
+//
+// Nobody starts on it empty. NewPanel comes first and hands it a question that is
+// already answered; what is left here is changing it.
 templ Builder() {
-	<div data-builder-shell class="fixed inset-0 z-50">
-		<button type="button" data-builder-close aria-label="Close the builder" class="absolute inset-0 bg-black/60 transition-opacity"></button>
-		<aside data-builder-panel class="pointer-events-auto absolute inset-y-0 right-0 flex w-full max-w-5xl flex-col border-l border-border bg-card text-card-foreground shadow-2xl transition-transform duration-200">
-			<div class="flex items-center justify-between gap-4 border-b border-border p-5">
-				<div class="min-w-0">
-					<p class="text-xs font-semibold uppercase tracking-[.18em] text-primary">Panel</p>
-					<h2 data-builder-title class="mt-1 truncate text-xl font-semibold">New panel</h2>
-				</div>
+	<!-- m-0, because the page spaces its children with a bottom margin and a
+	     fixed box with one stops that far short of the bottom edge. -->
+	<div data-builder-shell class="fixed inset-0 z-50 m-0">
+		<button type="button" data-builder-close aria-label="Close the builder" class="absolute inset-0 bg-scrim/60 transition-opacity"></button>
+		<aside data-builder-panel class="pointer-events-auto absolute inset-y-2 right-2 flex w-[min(64rem,calc(100%-1rem))] flex-col overflow-hidden rounded-2xl border border-border bg-background text-foreground shadow-2xl transition-transform duration-200 [--card:var(--background)]">
+			<div class="flex items-start justify-between gap-4 border-b border-rule px-4 pt-5 pb-4 sm:px-6 sm:pt-6">
+				<h2 data-builder-title class="min-w-0 truncate text-[1.375rem] leading-7 font-bold tracking-tight">New panel</h2>
 				@button.Button(button.Props{
 					Variant:    button.VariantGhost,
 					Size:       button.SizeIconSm,
+					Class:      "-mt-1 -mr-1 shrink-0 text-muted-foreground",
 					Attributes: templ.Attributes{"data-builder-close": true, "aria-label": "Close the builder"},
 				}) {
-					✕
+					@ui.Icon("close", "size-5")
 				}
 			</div>
 			<form data-builder-form class="flex min-h-0 flex-1 flex-col lg:flex-row">
-				<div class="min-h-0 flex-1 space-y-5 overflow-y-auto p-5 lg:max-w-md lg:border-r lg:border-border">
-					@builderSection("Panel") {
-						@BuilderField("", "builder-name", "Name") {
-							@input.Input(input.Props{
-								ID:          "builder-name",
-								Placeholder: "Checkout latency p95",
-								Attributes:  templ.Attributes{"data-builder": "name", "required": true, "maxlength": "120"},
-							})
-						}
-						<div class="grid gap-3 sm:grid-cols-2">
-							@BuilderSelect("panel", "Visualisation", "")
-							@BuilderSelect("width", "Width", "") {
-								<option value="4">A third</option>
-								<option value="6" selected>Half</option>
-								<option value="8">Two thirds</option>
-								<option value="12">Full width</option>
-							}
-						</div>
-						<p data-builder-hint class="text-xs leading-5 text-muted-foreground"></p>
+				<div class="min-h-0 flex-1 space-y-5 overflow-y-auto p-5 lg:max-w-lg lg:border-r lg:border-border">
+					@BuilderField("", "builder-name", "Name") {
+						@input.Input(input.Props{
+							ID:          "builder-name",
+							Placeholder: "Checkout response time",
+							Attributes:  templ.Attributes{"data-builder": "name", "maxlength": "120"},
+						})
 					}
-					@builderSection("Data") {
+					@builderSection("What to look at") {
 						<div class="grid gap-3 sm:grid-cols-2">
-							@BuilderSelect("signal", "Signal", "") {
-								<option value="">Everything</option>
+							@BuilderSelect("signal", "From", "") {
+								<option value="requests">Requests</option>
+								<option value="traces">Requests, every step</option>
 								<option value="logs">Logs</option>
-								<option value="traces">Traces</option>
 								<option value="metrics">Metrics</option>
+								<option value="">Everything</option>
 							}
-							@BuilderSelect("range", "Time range", "") {
-								<option value="15m">Last 15 minutes</option>
-								<option value="1h" selected>Last hour</option>
-								<option value="6h">Last 6 hours</option>
-								<option value="24h">Last 24 hours</option>
-								<option value="7d">Last 7 days</option>
-								<option value="all">All retained</option>
+							@BuilderSelect("range", "How far back", "") {
+								<option value="15m">15 minutes</option>
+								<option value="1h">1 hour</option>
+								<option value="6h">6 hours</option>
+								<option value="24h" selected>24 hours</option>
+								<option value="7d">7 days</option>
+								<option value="all">All that is kept</option>
 							}
+							<!-- A metric is a name first and everything else after. It is
+							     stored as an ordinary filter on the name; asking for it
+							     here is what stops a new metrics panel from averaging
+							     every metric there is into one meaningless line. -->
+							<div data-builder-metric hidden class="sm:col-span-2">
+								@BuilderSelect("metric", "Which metric", "")
+							</div>
 						</div>
-						<div data-filters class="space-y-2"></div>
+						<div data-filters class="space-y-3 empty:hidden"></div>
 						@button.Button(button.Props{
 							Type:       button.TypeButton,
 							Variant:    button.VariantOutline,
 							Size:       button.SizeSm,
 							Attributes: templ.Attributes{"data-filter-add": true},
 						}) {
-							+ Add filter
+							@ui.Icon("plus", "size-4")
+							Only where…
 						}
 					}
-					@builderSection("Measurement") {
+					@builderSection("What to draw") {
 						<div class="grid gap-3 sm:grid-cols-2">
-							<div data-needs="agg">
-								@BuilderSelect("agg", "Aggregation", "")
+							@BuilderSelect("panel", "Draw it as", "sm:col-span-2")
+							<p data-builder-hint class="-mt-1 text-[.8125rem] leading-[1.1875rem] text-muted-foreground empty:hidden sm:col-span-2"></p>
+							<div data-needs="agg" class="sm:col-span-2">
+								@BuilderSelect("agg", "Show", "")
 							</div>
 							<div data-needs="value">
-								@BuilderSelect("value", "Of field", "")
-							</div>
-							<div data-needs="group">
-								@BuilderSelect("group_by", "Split by", "")
+								@BuilderSelect("value", "Of", "")
 							</div>
 							<div data-needs="x">
-								@BuilderSelect("x", "X axis", "")
+								@BuilderSelect("x", "Along the bottom", "")
 							</div>
+							<div data-needs="group">
+								@BuilderSelect("group_by", "One line or bar per", "")
+							</div>
+							<div data-needs="trace">
+								@BuilderSelect("trace_pick", "Which request", "") {
+									<option value="latest" selected>The most recent</option>
+									<option value="slowest">The slowest</option>
+								}
+							</div>
+						</div>
+					}
+					<!-- Everything here has an answer already. It is folded because a
+					     control on screen reads as a question, and these are the ones
+					     nobody making a first panel has to be asked. -->
+					<details data-builder-more class="group/more">
+						<summary class="flex w-fit cursor-pointer list-none items-center gap-1.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+							More options
+							@ui.Icon("chevron", "size-4 text-muted-foreground transition-transform group-open/more:rotate-180")
+						</summary>
+						<div class="mt-3 grid gap-3 sm:grid-cols-2">
+							@BuilderSelect("width", "Width", "") {
+								<option value="4">A third</option>
+								<option value="6" selected>Half</option>
+								<option value="8">Two thirds</option>
+								<option value="12">Full width</option>
+							}
 							<div data-needs="bucket">
-								@BuilderSelect("bucket", "Bucket size", "") {
-									<option value="auto" selected>Automatic</option>
+								@BuilderSelect("bucket", "One point every", "") {
+									<option value="auto" selected>Let guard choose</option>
 									<option value="10s">10 seconds</option>
 									<option value="1m">1 minute</option>
 									<option value="5m">5 minutes</option>
@@ -110,7 +136,7 @@ templ Builder() {
 								}
 							</div>
 							<div data-needs="buckets">
-								@BuilderField("", "builder-buckets", "Bucket count") {
+								@BuilderField("", "builder-buckets", "How many bars") {
 									@input.Input(input.Props{
 										ID: "builder-buckets", Type: "number", Value: "24",
 										Attributes: templ.Attributes{"data-builder": "buckets", "min": "2", "max": "200"},
@@ -118,7 +144,7 @@ templ Builder() {
 								}
 							</div>
 							<div data-needs="limit">
-								@BuilderField("", "builder-limit", "Maximum rows") {
+								@BuilderField("", "builder-limit", "Show at most") {
 									@input.Input(input.Props{
 										ID: "builder-limit", Type: "number", Value: "12",
 										Attributes: templ.Attributes{"data-builder": "limit", "min": "1", "max": "5000"},
@@ -126,10 +152,10 @@ templ Builder() {
 								}
 							</div>
 							<div data-needs="limit">
-								@BuilderSelect("order", "Order", "") {
+								@BuilderSelect("order", "In order of", "") {
 									<option value="value_desc" selected>Largest first</option>
 									<option value="value_asc">Smallest first</option>
-									<option value="key_asc">By name</option>
+									<option value="key_asc">Name</option>
 								}
 							</div>
 							<div data-needs="thresholds" class="grid gap-3 sm:col-span-2 sm:grid-cols-3">
@@ -156,38 +182,31 @@ templ Builder() {
 								</p>
 							</div>
 							<div data-needs="trace" class="sm:col-span-2">
-								@BuilderField("", "builder-trace", "Trace") {
+								@BuilderField("", "builder-trace", "Always the same request") {
 									@input.Input(input.Props{
-										ID: "builder-trace", Placeholder: "A trace ID, or leave empty",
+										ID: "builder-trace", Placeholder: "Its trace ID, or leave empty",
 										Attributes: templ.Attributes{"data-builder": "trace_id", "spellcheck": "false"},
 									})
 								}
 								<p class="mt-1.5 text-xs text-muted-foreground">
-									Empty follows the matching traces: the panel always shows a current one, not the one that happened to be interesting when you saved it.
+									Empty follows the matching requests, so the panel always shows a current one.
 								</p>
 							</div>
-							<div data-needs="trace">
-								@BuilderSelect("trace_pick", "Which trace", "") {
-									<option value="latest" selected>Most recent</option>
-									<option value="slowest">Slowest</option>
-								}
-							</div>
 						</div>
-					}
+					</details>
 					<!-- The panel watching itself. It lives at the bottom of the
 					     same drawer rather than on a rules page because the
 					     query above IS the rule's question — describing it twice
 					     is how the alert and the chart end up disagreeing. -->
 					@builderSection("Alert") {
 						<div data-alert-unavailable hidden class="text-xs text-muted-foreground">
-							This visualisation has no single number to draw a line across — a
-							waterfall is a shape, not a reading. Time series, categories, stats and
-							scatters (which alert on their worst point) can be.
+							This drawing has no single number to watch. A line, bars, one number or
+							dots do.
 						</div>
 						<div data-alert-section class="space-y-3">
 							<label class="flex items-center gap-2 text-sm">
 								<input data-builder="alert_enabled" type="checkbox" class="size-3.5 accent-primary"/>
-								Send an event when this panel crosses a line
+								Tell somebody when this crosses a line
 							</label>
 							<div data-alert-fields hidden class="space-y-3">
 								<div class="grid gap-3 sm:grid-cols-2">
@@ -206,9 +225,9 @@ templ Builder() {
 											     drawn on — a rule nobody could check by looking. -->
 											<span data-alert-unit class="grid shrink-0 place-items-center rounded-r-lg border border-l-0 border-input px-2 text-sm text-muted-foreground empty:hidden"></span>
 										</div>
-										<p data-alert-threshold-hint class="mt-1 text-[.65rem] text-muted-foreground empty:hidden"></p>
+										<p data-alert-threshold-hint class="mt-1 text-xs text-muted-foreground empty:hidden"></p>
 									}
-									@BuilderField("", "builder-alert-for", "Held for (minutes)") {
+									@BuilderField("", "builder-alert-for", "For how many minutes") {
 										@input.Input(input.Props{
 											ID: "builder-alert-for", Type: "number", Placeholder: "0",
 											Attributes: templ.Attributes{"data-builder": "alert_for", "min": "0", "step": "1"},
@@ -218,28 +237,27 @@ templ Builder() {
 								</div>
 								<p data-alert-state class="text-xs text-muted-foreground empty:hidden"></p>
 								<p class="text-xs text-muted-foreground">
-									The rule reads the latest value this panel draws — the last bucket, the
-									stat, the largest category. Where the query splits into series the worst
-									one decides and the event names it. An empty window is not a zero, so a
-									pause in telemetry is silence rather than an alert. Destinations are
-									managed under <a href="/settings/alerts" class="underline underline-offset-2 hover:text-foreground">Settings → Alerts</a>.
+									It reads the newest value drawn here. With several lines the worst one
+									decides, and the message names it. No telemetry is silence, not a zero.
+									Destinations are under <a href="/settings/alerts" class="underline underline-offset-2 hover:text-foreground">Settings, Alerts</a>.
 								</p>
 							</div>
 						</div>
 					}
 				</div>
-				<div class="flex min-h-0 flex-1 flex-col border-t border-border p-5 lg:border-t-0">
+				<!-- On a phone the form gives way: a chart with its time axis cut off is not a preview. -->
+				<div class="flex min-h-0 flex-1 flex-col border-t border-border p-5 max-lg:[@media(min-height:740px)]:flex-none lg:border-t-0">
 					<div class="mb-3 flex items-center justify-between gap-3">
-						<p class="text-xs font-semibold uppercase tracking-[.16em] text-muted-foreground">Preview</p>
+						<p class="text-sm font-medium text-muted-foreground">Preview</p>
 						<span data-preview-status class="text-xs text-muted-foreground"></span>
 					</div>
-					<div class="min-h-0 flex-1 rounded-xl border border-border bg-background p-4">
-						<div data-preview-body class="h-full min-h-56"></div>
+					<div class="min-h-0 overflow-y-auto rounded-xl border border-border bg-background p-2 sm:p-4">
+						<div data-preview-body class="min-h-56"></div>
 					</div>
 					<div data-preview-legend class="mt-3 flex flex-wrap gap-x-4 gap-y-1"></div>
 					<p data-preview-notes class="mt-2 text-xs text-muted-foreground empty:hidden"></p>
 					<p data-preview-error class="mt-2 text-xs text-destructive empty:hidden"></p>
-					<div class="mt-4 flex items-center justify-end gap-2 border-t border-border pt-4">
+					<div class="mt-auto flex items-center justify-end gap-2 border-t border-border pt-4">
 						<span data-builder-status class="mr-auto text-xs text-muted-foreground"></span>
 						@button.Button(button.Props{
 							Type:       button.TypeButton,
@@ -259,33 +277,92 @@ templ Builder() {
 	</div>
 }
 
+// NewPanel is the first thing "New panel" opens: questions, each already filled in
+// from what this guard has received (internal/telemetry/recipes.go). Pressing one
+// opens the builder on it with its chart drawn, so making a panel is choosing one
+// and changing what is wrong with it.
+//
+// It is a sheet of buttons rather than a wizard because there is one question
+// here. The blank one is last: it is for somebody who already knows what they want.
+templ NewPanel() {
+	@Sheet(SheetProps{Name: "new-panel", Title: "What do you want to see?", Description: "Each one opens with its chart drawn from your own telemetry. Change anything, then save it.", Wide: true}) {
+		@SheetBody("space-y-6") {
+			<!-- Only where there is somebody to describe it to. -->
+			<form data-panel-words-form data-ask-only class="space-y-1.5">
+				<label for="panel-words" class="block text-sm font-semibold">In your own words</label>
+				<div class="flex gap-2">
+					<input id="panel-words" data-panel-words required maxlength="500" autocomplete="off" placeholder="Failed checkouts per hour, by payment provider" class="cn-input h-10 min-w-0 flex-1 border px-3"/>
+					@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Class: "h-10"}) {
+						Draft it
+					}
+				</div>
+			</form>
+			<div data-recipes class="space-y-6">
+				<p class="text-sm text-muted-foreground">Reading what has arrived…</p>
+			</div>
+			<p class="text-[.8125rem] leading-[1.1875rem] text-muted-foreground">
+				Not sure which drawing suits it?
+				<button type="button" data-views-samples class="cursor-pointer text-foreground underline underline-offset-2">Add one of every kind</button>
+				and delete the ones you do not want.
+			</p>
+		}
+		@SheetFoot() {
+			<p data-recipes-status role="status" class="mr-auto text-sm text-muted-foreground empty:hidden"></p>
+			@button.Button(button.Props{Type: button.TypeButton, Variant: button.VariantGhost, Attributes: templ.Attributes{"data-builder-open": "blank"}}) {
+				Start from blank
+			}
+			@button.Button(button.Props{Type: button.TypeButton, Variant: button.VariantOutline, Attributes: templ.Attributes{"data-recipes-starters": true, "hidden": true}}) {
+				<span data-label>Add a starting set</span>
+			}
+		}
+	}
+	<template data-recipe-group-template>
+		<section data-recipe-group class="space-y-2">
+			<h3 class="text-base leading-6 font-semibold"></h3>
+			<div class="grid gap-2 sm:grid-cols-2"></div>
+		</section>
+	</template>
+	<template data-recipe-template>
+		<button type="button" data-recipe class="flex cursor-pointer flex-col justify-start rounded-lg border border-border px-4 py-3 text-left hover:bg-raised">
+			<span data-recipe-name class="block text-sm font-semibold wrap-anywhere"></span>
+			<span data-recipe-line class="mt-0.5 block text-[.8125rem] leading-[1.1875rem] text-muted-foreground"></span>
+		</button>
+	</template>
+}
+
 // FilterRow is one condition. Cloned per row so the list can grow, and removed
 // whole so it can shrink.
 templ FilterRow() {
 	<template data-filter-row-template>
 		<div data-filter-row class="grid grid-cols-[1fr_auto] items-end gap-2">
-			<div class="grid gap-2 sm:grid-cols-[1.4fr_1fr_1.4fr]">
+			<div class="grid gap-2 sm:grid-cols-[1.3fr_1.1fr_1.3fr]">
 				@BuilderSelect("filter_field", "Field", "")
-				@BuilderSelect("filter_op", "Is", "") {
-					<option value="eq">equal to</option>
-					<option value="ne">not equal to</option>
-					<option value="contains">containing</option>
-					<option value="prefix">starting with</option>
-					<option value="gt">greater than</option>
+				@BuilderSelect("filter_op", "Test", "") {
+					<option value="eq">is</option>
+					<option value="ne">is not</option>
+					<option value="contains">contains</option>
+					<option value="prefix">starts with</option>
+					<option value="gt">over</option>
 					<option value="gte">at least</option>
-					<option value="lt">less than</option>
+					<option value="lt">under</option>
 					<option value="lte">at most</option>
-					<option value="exists">present</option>
-					<option value="missing">absent</option>
+					<option value="exists">is there</option>
+					<option value="missing">is missing</option>
 				}
 				@BuilderField("", "", "Value") {
 					<input
 						type="text"
 						data-builder="filter_value"
-						class="cn-input h-9 w-full text-sm"
+						aria-label="Value"
+						autocomplete="off"
+						class="cn-input h-10 w-full border px-3 text-sm"
 						placeholder="value"
 						spellcheck="false"
 					/>
+					<!-- What this field has been lately. Filled when somebody goes
+					     to type in the box beside it: nobody should have to know
+					     that it is spelled SERVER. -->
+					<datalist data-filter-values></datalist>
 				}
 			</div>
 			@button.Button(button.Props{
@@ -295,7 +372,7 @@ templ FilterRow() {
 				Class:      "mb-0.5 text-muted-foreground hover:text-destructive",
 				Attributes: templ.Attributes{"data-filter-remove": true, "aria-label": "Remove this filter"},
 			}) {
-				✕
+				@ui.Icon("close", "size-4")
 			}
 		</div>
 	</template>
@@ -306,7 +383,7 @@ templ FilterRow() {
 // document and would re-query every signal table on each keystroke in here.
 templ BuilderSelect(name, label, class string) {
 	<label class={ "flex flex-col gap-1.5", class }>
-		<span class="text-xs font-medium text-muted-foreground">{ label }</span>
+		<span class="text-sm font-semibold">{ label }</span>
 		<span class="relative flex items-center">
 			<select
 				data-builder={ name }
@@ -322,9 +399,9 @@ templ BuilderSelect(name, label, class string) {
 templ BuilderField(class, id, label string) {
 	<div class={ "flex flex-col gap-1.5", class }>
 		if id != "" {
-			<label for={ id } class="text-xs font-medium text-muted-foreground">{ label }</label>
+			<label for={ id } class="text-sm font-semibold">{ label }</label>
 		} else {
-			<span class="text-xs font-medium text-muted-foreground">{ label }</span>
+			<span class="text-sm font-semibold">{ label }</span>
 		}
 		{ children... }
 	</div>
@@ -332,7 +409,7 @@ templ BuilderField(class, id, label string) {
 
 templ builderSection(title string) {
 	<section class="space-y-3">
-		<h3 class="text-xs font-semibold uppercase tracking-[.16em] text-muted-foreground">{ title }</h3>
+		<h3 class="text-base leading-6 font-semibold">{ title }</h3>
 		{ children... }
 	</section>
 }

@@ -20,23 +20,41 @@ is part of a service, and the same `/api/health` should follow it from
 is a way in, never a check target — a service behind a load balancer answers on
 a name that belongs to no single box.
 
-## Groups
+## Networks and groups
 
-A machine carries a **group** — "VPC-1", "staging", "the rack in the office" —
-and `/cluster` lays itself out by it: one heading per group, with how many
-machines are in it and how many are down, then the rows. Empty is normal and
-lands under **Ungrouped**, which sorts last.
+`/cluster` is laid out by **private network** first. A machine linked to a cloud
+account is listed under the VPC the provider says it is on, with the range and
+the region in the heading, and nobody types any of that. A machine on two is
+under the first and says both when it is opened.
 
-It is free text, and typed rather than chosen, because guard cannot know
-whether the boundary that matters to somebody is a VPC, a region, a customer or
-a floor — and a dropdown of the ones it could infer would be wrong for the first
-person whose boundary is none of them. The groups already in use are offered as
-suggestions, which is what stops "VPC-1" and "vpc-1" becoming two groups.
+Everything else is laid out by its **group** — "the rack in the office", "a
+customer" — which is free text, typed rather than chosen, because guard cannot
+know which boundary matters to somebody. The groups already in use are offered as
+suggestions, which is what stops "Office" and "office" becoming two groups. What
+has neither comes last.
+
+When some machine has both, a **Network / Group** switch appears above the list.
+It is remembered in the browser and changes nothing else.
 
 A group is not a tag. A tag is one of many labels for *finding* a machine again;
 a group is where the machine *is*, so there is exactly one, and it is what the
-page is arranged by. Duplicating a machine copies its group — five boxes in one
-VPC is the case duplicate exists for.
+page can be arranged by. Duplicating a machine copies its group.
+
+**Networks**, in the top bar, is every machine in the cloud accounts, watched or
+not, by the network it is on, with the firewall groups below. **Watch** starts
+watching one in a press, and **Add login** opens its settings on the password.
+
+## Names
+
+A machine linked to an instance is called what the instance is called at the
+provider, and is renamed here within seconds of being renamed there — about
+twenty with the page open, five minutes with nobody looking. What it was called
+before is kept, and is one press away. Typing a name of its own in **Manage**
+stops it following, and **Same as at Vultr** starts it again.
+
+The upgrade that brought this in left alone the machines somebody had named by
+hand and linked afterwards. It recognises them by having no address: an import
+always writes one.
 
 ## What a row shows
 
@@ -49,9 +67,9 @@ The head is everything needed to *find* a machine, in fixed columns:
 
 | | |
 |---|---|
-| left | status dot, favicon, name, state badge, tags, address |
-| middle | response time · when last checked, 24h uptime · how many checks |
-| right | CPU, memory, disk as percentages, the check strip |
+| left | status dot, favicon, name, state badge, tags |
+| middle | public address, private address, firewall group |
+| right | CPU, memory, disk as percentages |
 
 Those columns are the design. A percentage three rows apart is a comparison;
 "7.7 GB / 29 GB" is a sentence you have to read. The full figures are one click
@@ -59,9 +77,10 @@ away and are the tooltip meanwhile, and a machine at ninety per cent of anything
 turns that number red — the only colour on the row, because it is the reason
 somebody opened the page.
 
-The three machine figures are **absent** where guard has no login, rather than
-dashed: the column holding open would say a gap means nothing, and here a gap
-means something.
+A column is there for the whole list or for none of it: the addresses when any
+machine is linked, the figures when any has a login. Inside one, a dash is
+"guard does not know" and **none** is the provider's answer. On a narrower window
+the addresses move to a line under the name.
 
 Opening a row shows what is needed to *act* on it — the meters with their bars,
 the load and containers, **Running here** (the services whose telemetry says this
@@ -152,8 +171,8 @@ Five rules make this a scheduler rather than a job queue:
   run with that outcome. Two `pg_dump`s racing into one bucket is worse than a
   late backup, and a job that has outgrown its interval should be visible as a
   row of skips rather than as a backup that quietly halved its frequency.
-- **A paused machine runs nothing.** The same switch that stops the health
-  checks stops the schedules, because a box somebody is rebuilding is the last
+- **A paused machine runs nothing.** The switch that stops guard reading its
+  CPU, memory and disk stops the schedules, because a box somebody is rebuilding is the last
   one that should have a backup job opening sessions into it.
 - **The clock survives a restart.** The anchor is the last run, in SQLite —
   so a guard that was down over a window runs the missed job once when it comes
@@ -387,7 +406,8 @@ one box proves nothing about another, and every stored login here is one that
 connected at least once. No lock: that is a statement about a machine somebody
 finished configuring, and this one is not. No run history: the copy has never
 run anything. And it arrives **paused**, because until you change the
-address it is pointing at the machine it was copied from.
+address it is pointing at the machine it was copied from. The row says so, and
+**Resume** is on it.
 
 ## One machine, on its own page
 

@@ -4,140 +4,211 @@
 // Two lists on one page on purpose. A destination with no rule sends nothing
 // and a rule with no destination cannot exist, so keeping them apart would mean
 // a feature nobody can finish configuring without navigating twice.
+//
+// The rows are for reading and the two sheets are for writing. They used to be
+// the same thing — every rule was six boxes on one line, all of them live — which
+// made "what is guard watching" a question answered by reading form fields.
 package components
 
 import (
 	"github.com/axadrn/shadcn-templ/v2/components/button"
+	"github.com/axadrn/shadcn-templ/v2/components/input"
+	"github.com/hushkey-app/guard/client/ui"
 	"github.com/hushkey-app/guard/internal/telemetry/model"
 )
 
-// WebhookList is the destinations: name, where, and whether a token is stored.
-templ WebhookList() {
-	<div data-webhooks class="space-y-4">
-		<div class="rounded-xl border border-border bg-card text-card-foreground">
-			<div class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
-				<div>
-					<p class="text-sm font-semibold">Destinations</p>
-					<p class="text-xs text-muted-foreground">
-						One POST of JSON per event. A Slack or Discord incoming webhook needs no
-						token — the URL is the secret; anything else usually wants one.
-					</p>
-				</div>
-				@button.Button(button.Props{Size: button.SizeSm, Attributes: templ.Attributes{"data-webhook-add": true}}) {
-					Add destination
-				}
-			</div>
-			<div data-webhook-rows class="divide-y divide-border"></div>
-			<p data-webhook-empty class="px-5 py-6 text-sm text-muted-foreground">
-				Nothing configured. Events are written to guard's log and nowhere else.
-			</p>
+// AlertActions are what the top bar offers here.
+templ AlertActions() {
+	@button.Button(button.Props{Type: button.TypeButton, Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{"data-webhook-new": true}}) {
+		@ui.Icon("bell", "size-4")
+		@ActionLabel("Add destination")
+	}
+	@button.Button(button.Props{Type: button.TypeButton, Size: button.SizeSm, Attributes: templ.Attributes{"data-monitor-new": true}}) {
+		@ui.Icon("plus", "size-4")
+		@ActionLabel("Add rule")
+	}
+}
+
+// MonitorList is the rules: what guard is watching, said as sentences, under the
+// heading each belongs to.
+templ MonitorList() {
+	<section data-monitors aria-labelledby="alert-rules" class="space-y-3">
+		<div>
+			<h2 id="alert-rules" class="text-base leading-6 font-semibold">Rules</h2>
+			<p class="text-sm text-muted-foreground">Every measurement is one the cluster page already shows. A rule adds a line and somewhere to say it was crossed.</p>
 		</div>
-	</div>
-	<template data-webhook-row-template>
-		<div data-webhook class="space-y-3 px-5 py-4">
-			<div class="grid gap-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)] sm:items-center">
-				<input data-webhook-field="name" maxlength="60" placeholder="Ops channel" class="cn-input h-8 text-xs"/>
-				<input data-webhook-field="url" spellcheck="false" placeholder="https://hooks.slack.com/services/…" class="cn-input h-8 font-mono text-xs"/>
+		<div data-monitor-rows class="space-y-4"></div>
+		<div data-monitor-empty hidden>
+			@ui.Empty("No rules yet. Nothing about a machine's CPU, memory, disk or health is sent anywhere.")
+		</div>
+	</section>
+	<template data-monitor-group-template>
+		<div class="overflow-hidden rounded-xl border border-border">
+			<div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-border bg-raised px-4 py-2.5">
+				<h3 data-name class="text-sm font-semibold"></h3>
+				<p data-hint class="text-[.8125rem] leading-[1.125rem] text-muted-foreground"></p>
 			</div>
-			<div class="flex flex-wrap items-center gap-2">
-				<input data-webhook-field="token" type="password" placeholder="token (optional)" autocomplete="new-password" class="cn-input h-8 w-56 font-mono text-xs"/>
-				@button.Button(button.Props{
-					Variant:    button.VariantGhost,
-					Size:       button.SizeSm,
-					Class:      "text-muted-foreground",
-					Attributes: templ.Attributes{"data-webhook-change": true, "hidden": true},
-				}) {
-					Change
-				}
-				<input data-webhook-field="header" maxlength="60" placeholder="Authorization" title="The header the token goes in. Empty means Authorization, where a bare token becomes a Bearer credential." class="cn-input h-8 w-40 font-mono text-xs"/>
-				<span data-webhook-state class="text-[.65rem] text-muted-foreground empty:hidden"></span>
-				<div class="ml-auto flex items-center gap-1">
-					@button.Button(button.Props{Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{"data-webhook-test": true}}) {
-						Test
-					}
-					@button.Button(button.Props{Size: button.SizeSm, Attributes: templ.Attributes{"data-webhook-save": true}}) {
-						Save
-					}
-					@button.Button(button.Props{
-						Variant:    button.VariantGhost,
-						Size:       button.SizeIconSm,
-						Class:      "text-muted-foreground hover:text-destructive",
-						Attributes: templ.Attributes{"data-webhook-remove": true, "aria-label": "Remove this destination"},
-					}) {
-						@iconTrash()
-					}
-				</div>
+			<div data-rows class="divide-y divide-border"></div>
+		</div>
+	</template>
+	<template data-monitor-row-template>
+		<div data-monitor class="group/rule flex items-center gap-3 py-2.5 pr-2 pl-4">
+			<span data-dot class="size-2 shrink-0 rounded-full bg-success group-data-firing/rule:bg-destructive group-data-idle/rule:bg-line-idle"></span>
+			<div class="min-w-0 flex-1">
+				<p data-monitor-name class="text-sm font-semibold wrap-anywhere"></p>
+				<p data-monitor-where class="text-[.8125rem] leading-[1.1875rem] text-muted-foreground wrap-anywhere"></p>
+				<p data-monitor-state class="mt-0.5 text-[.8125rem] leading-[1.1875rem] text-destructive wrap-anywhere empty:hidden"></p>
 			</div>
+			<span data-monitor-reading class="shrink-0 text-right text-sm text-muted-foreground tabular-nums empty:hidden max-sm:hidden"></span>
+			@rowMenu("More for this rule") {
+				@menuItem("edit", "pencil", "Edit", false)
+				@menuItem("toggle", "stop", "Turn off", false)
+				@menuItem("remove", "trash", "Delete", true)
+			}
+		</div>
+	</template>
+	<!-- A rule guard keeps somewhere else: listed so this page is the whole
+	     answer, linked so there is one place each rule is written. -->
+	<template data-foreign-row-template>
+		<div class="group/rule flex items-center gap-3 py-2.5 pr-3 pl-4">
+			<span data-dot class="size-2 shrink-0 rounded-full bg-success group-data-firing/rule:bg-destructive"></span>
+			<div class="min-w-0 flex-1">
+				<p data-name class="truncate text-sm font-semibold"></p>
+				<p data-line class="truncate text-[.8125rem] leading-[1.1875rem] text-muted-foreground"></p>
+			</div>
+			<a data-link class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground">
+				<span data-label></span>
+				@ui.Icon("arrow-right", "size-4")
+			</a>
 		</div>
 	</template>
 }
 
-// MonitorList is the rules: which machine, which measurement, which way, how
-// far, for how long, and where to say so.
-templ MonitorList() {
-	<div data-monitors class="space-y-4">
-		<div class="rounded-xl border border-border bg-card text-card-foreground">
-			<div class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
-				<div>
-					<p class="text-sm font-semibold">Rules</p>
-					<p class="text-xs text-muted-foreground">
-						Every measurement here is one the cluster page already shows. A rule adds a
-						comparison and a POST — never a second source of truth.
-					</p>
-				</div>
-				@button.Button(button.Props{Size: button.SizeSm, Attributes: templ.Attributes{"data-monitor-add": true}}) {
-					Add rule
-				}
-			</div>
-			<div data-monitor-rows class="divide-y divide-border"></div>
-			<p data-monitor-empty class="px-5 py-6 text-sm text-muted-foreground">
-				No rules yet. Nothing about a machine's CPU, memory, disk or health will be sent
-				anywhere.
-			</p>
+// WebhookList is the destinations: name, where, and whether the last event got
+// there.
+templ WebhookList() {
+	<section data-webhooks aria-labelledby="alert-destinations" class="space-y-3">
+		<div>
+			<h2 id="alert-destinations" class="text-base leading-6 font-semibold">Destinations</h2>
+			<p class="text-sm text-muted-foreground">Guard sends one POST of JSON per event to the address you name here.</p>
 		</div>
-	</div>
-	<template data-monitor-row-template>
-		<div data-monitor class="space-y-3 px-5 py-4">
-			<div class="flex flex-wrap items-center gap-2">
-				<select data-monitor-field="node" class="cn-native-select h-8 w-40 text-xs" aria-label="Machine"></select>
-				<select data-monitor-field="metric" class="cn-native-select h-8 w-48 text-xs" aria-label="Measurement"></select>
-				<select data-monitor-field="op" class="cn-native-select h-8 w-24 text-xs" aria-label="Direction">
-					<option value="above">above</option>
-					<option value="below">below</option>
-				</select>
-				<label class="flex items-center gap-1 text-[.65rem] text-muted-foreground">
-					<input data-monitor-field="threshold" type="number" step="any" class="cn-input h-8 w-24 text-xs"/>
-					<span data-monitor-unit></span>
-				</label>
-				<label class="flex items-center gap-1 text-[.65rem] text-muted-foreground">
-					for
-					<input data-monitor-field="for" type="number" min="0" step="1" placeholder="5" class="cn-input h-8 w-20 text-xs"/>
-					min
-				</label>
-				<select data-monitor-field="webhook" class="cn-native-select h-8 w-44 text-xs" aria-label="Destination"></select>
+		<div data-webhook-rows class="divide-y divide-border overflow-hidden rounded-xl border border-border empty:hidden"></div>
+		<div data-webhook-empty hidden>
+			@ui.Empty("Nowhere to send anything yet. Events are written to guard's own log and nowhere else.")
+		</div>
+	</section>
+	<template data-webhook-row-template>
+		<div data-webhook class="flex items-center gap-2 py-2.5 pr-2 pl-4">
+			<div class="min-w-0 flex-1">
+				<p data-webhook-name class="truncate text-sm font-semibold"></p>
+				<p data-webhook-url class="truncate font-mono text-xs text-muted-foreground"></p>
+				<p data-webhook-state class="mt-0.5 text-[.8125rem] leading-[1.1875rem] text-muted-foreground wrap-anywhere empty:hidden data-failed:text-destructive"></p>
 			</div>
-			<div class="flex flex-wrap items-center gap-3">
-				<label class="flex items-center gap-2 text-xs text-muted-foreground">
-					<input data-monitor-field="enabled" type="checkbox" class="size-3.5 accent-primary"/>
-					enabled
-				</label>
-				<span data-monitor-state class="text-[.65rem] text-muted-foreground empty:hidden"></span>
-				<div class="ml-auto flex items-center gap-1">
-					@button.Button(button.Props{Size: button.SizeSm, Attributes: templ.Attributes{"data-monitor-save": true}}) {
-						Save
-					}
-					@button.Button(button.Props{
-						Variant:    button.VariantGhost,
-						Size:       button.SizeIconSm,
-						Class:      "text-muted-foreground hover:text-destructive",
-						Attributes: templ.Attributes{"data-monitor-remove": true, "aria-label": "Remove this rule"},
-					}) {
-						@iconTrash()
-					}
-				</div>
-			</div>
+			@button.Button(button.Props{Type: button.TypeButton, Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{"data-act": "test", "title": "Send one test event to this address"}}) {
+				Send a test
+			}
+			@rowMenu("More for this destination") {
+				@menuItem("edit", "pencil", "Edit", false)
+				@menuItem("remove", "trash", "Delete", true)
+			}
 		</div>
 	</template>
+}
+
+// WebhookSheet names a destination. One question, so no steps: a chat app's
+// incoming webhook is a name and an address, and the credential is only for the
+// ones that ask for it.
+templ WebhookSheet() {
+	@Wizard(WizardProps{
+		SheetProps: SheetProps{Name: "webhook", Title: "Add a destination", Description: "The address guard posts to when something is worth hearing about.", TitleAttributes: templ.Attributes{"data-webhook-title": true}},
+		Submit:     "Add destination",
+	}) {
+		@WizardPanel(0, "space-y-5") {
+			@Labelled("webhook-name", "Name", "") {
+				@input.Input(input.Props{ID: "webhook-name", Required: true, Placeholder: "Ops channel", Attributes: templ.Attributes{"data-webhook-field": "name", "maxlength": "60", "autocomplete": "off", "data-wizard-focus": true, "data-invalid": "Give the destination a name."}})
+			}
+			@Labelled("webhook-url", "Address", "A Slack or Discord incoming webhook works as it is.") {
+				@input.Input(input.Props{ID: "webhook-url", Required: true, Type: "url", Placeholder: "https://hooks.example.com/services/…", Class: "font-mono", Attributes: templ.Attributes{"data-webhook-field": "url", "spellcheck": "false", "autocomplete": "off", "data-invalid": "A whole address, starting with http:// or https://."}})
+			}
+			<div class="space-y-5 border-t border-rule pt-5">
+				@Labelled("webhook-token", "Token", "Only when the address asks for one. Guard seals it and never shows it again.") {
+					<div class="flex items-center gap-2">
+						@input.Input(input.Props{ID: "webhook-token", Type: "password", Class: "min-w-0 flex-1 font-mono", Attributes: templ.Attributes{"data-webhook-field": "token", "autocomplete": "new-password"}})
+						@button.Button(button.Props{Type: button.TypeButton, Variant: button.VariantOutline, Attributes: templ.Attributes{"data-webhook-change": true, "hidden": true}}) {
+							Change
+						}
+					</div>
+				}
+				@Labelled("webhook-header", "Header the token goes in", "Empty means Authorization, as a Bearer token.") {
+					@input.Input(input.Props{ID: "webhook-header", Placeholder: "Authorization", Class: "font-mono", Attributes: templ.Attributes{"data-webhook-field": "header", "maxlength": "60", "spellcheck": "false", "autocomplete": "off"}})
+				}
+			</div>
+		}
+	}
+}
+
+// MonitorWizard makes a rule. Three questions, in the order somebody would say
+// them out loud: what is measured, where the line is, and who hears about it.
+templ MonitorWizard() {
+	@Wizard(WizardProps{
+		SheetProps: SheetProps{Name: "monitor", Title: "Add a rule", TitleAttributes: templ.Attributes{"data-monitor-title": true}},
+		Steps: []WizardStep{
+			{"Measure", "What guard keeps an eye on, and on which machine."},
+			{"Line", "Where it stops being fine, and for how long it has to stay there."},
+			{"Tell", "Who hears about it, when it starts and when it stops."},
+		},
+		Submit: "Add rule",
+	}) {
+		@WizardPanel(0, "space-y-5") {
+			@Labelled("monitor-metric", "Measurement", "") {
+				@NativeSelect("monitor-metric", templ.Attributes{"data-monitor-field": "metric", "data-wizard-focus": true})
+			}
+			<p data-monitor-metric-note class="-mt-3 text-[.8125rem] leading-[1.1875rem] text-muted-foreground empty:hidden"></p>
+			@Labelled("monitor-node", "Machine", "Every machine includes the ones you add later.") {
+				@NativeSelect("monitor-node", templ.Attributes{"data-monitor-field": "node"})
+			}
+		}
+		@WizardPanel(1, "space-y-5") {
+			<div data-monitor-line class="grid grid-cols-[8rem_minmax(0,1fr)] items-start gap-3">
+				@Labelled("monitor-op", "Stays", "") {
+					@NativeSelect("monitor-op", templ.Attributes{"data-monitor-field": "op"}) {
+						<option value="above">above</option>
+						<option value="below">below</option>
+					}
+				}
+				@Labelled("monitor-threshold", "Threshold", "") {
+					<span class="relative flex items-center">
+						@input.Input(input.Props{ID: "monitor-threshold", Type: "number", Required: true, Class: "pr-12", Attributes: templ.Attributes{"data-monitor-field": "threshold", "step": "any", "autocomplete": "off", "data-wizard-focus": true, "data-invalid": "A number."}})
+						<span data-monitor-unit class="pointer-events-none absolute right-3 text-sm text-muted-foreground"></span>
+					</span>
+				}
+			</div>
+			@Labelled("monitor-for", "For at least", "Long enough that a spike is not an incident. Zero fires on the first reading.") {
+				<span class="relative flex items-center">
+					@input.Input(input.Props{ID: "monitor-for", Type: "number", Required: true, Class: "pr-20", Attributes: templ.Attributes{"data-monitor-field": "for", "min": "0", "step": "1", "autocomplete": "off", "data-invalid": "Whole minutes, or zero."}})
+					<span class="pointer-events-none absolute right-3 text-sm text-muted-foreground">minutes</span>
+				</span>
+			}
+		}
+		@WizardPanel(2, "space-y-5") {
+			<div data-monitor-destination>
+				@Labelled("monitor-webhook", "Destination", "") {
+					@NativeSelect("monitor-webhook", templ.Attributes{"data-monitor-field": "webhook", "data-wizard-focus": true})
+				}
+			</div>
+			<div data-monitor-no-destination hidden class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-wait-bg px-4 py-3">
+				<p class="min-w-0 flex-1 basis-56 text-sm">A rule needs somewhere to send to, and there is no destination yet.</p>
+				@button.Button(button.Props{Type: button.TypeButton, Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{"data-monitor-add-destination": true}}) {
+					Add a destination
+				}
+			</div>
+			@Tick(TickProps{Title: "Start watching now", Line: "Untick it to keep the rule and stay quiet.", Checked: true, Attributes: templ.Attributes{"data-monitor-field": "enabled"}})
+			<div class="rounded-lg border border-border bg-raised px-4 py-3">
+				<p class="text-[.8125rem] leading-[1.125rem] text-muted-foreground">What guard will do</p>
+				<p data-monitor-sentence class="mt-1 text-sm wrap-anywhere"></p>
+			</div>
+		}
+	}
 	<!-- The vocabulary, rendered once from the server's own list so the form
 	     cannot offer a metric guard does not measure. -->
 	<template data-metric-options>

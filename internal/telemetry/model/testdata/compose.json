@@ -1,0 +1,50 @@
+[
+  {
+    "name": "one tagged service",
+    "compose": "services:\n  app:\n    image: registry.example.com/acme/api:${TAG}\n    env_file: .env\n",
+    "images": ["registry.example.com/acme/api"],
+    "service": "app",
+    "vars": ["LOG_LEVEL"],
+    "undelivered": []
+  },
+  {
+    "name": "a sidecar with its own tag is not what is deployed",
+    "compose": "services:\n  proxy:\n    image: caddy:2\n  web:\n    image: \"registry.example.com:5000/acme/web:${TAG:-latest}\"\n    environment:\n      REDIS_URL: ${REDIS_URL}\n",
+    "images": ["registry.example.com:5000/acme/web"],
+    "service": "web",
+    "vars": ["REDIS_URL", "LOG_LEVEL", "TAG"],
+    "undelivered": ["LOG_LEVEL"]
+  },
+  {
+    "name": "the same image twice is one image",
+    "compose": "services:\n  api:\n    image: acme/api:$TAG\n  worker:\n    image: acme/api:$TAG\n",
+    "images": ["acme/api"],
+    "service": "api",
+    "vars": [],
+    "undelivered": []
+  },
+  {
+    "name": "two images",
+    "compose": "services:\n  api:\n    image: acme/api:${TAG}\n  worker:\n    image: acme/worker:${TAG}\n",
+    "images": ["acme/api", "acme/worker"],
+    "service": "api",
+    "vars": [],
+    "undelivered": []
+  },
+  {
+    "name": "no tag",
+    "compose": "services:\n  api:\n    image: acme/api:1.2.3\n",
+    "images": [],
+    "service": "",
+    "vars": ["PORT"],
+    "undelivered": ["PORT"]
+  },
+  {
+    "name": "a comment and a top-level key after the services",
+    "compose": "# the api\nservices:\n    # the one\n    api:\n        image: 'acme/api:${TAG}'\nvolumes:\n    data:\n",
+    "images": ["acme/api"],
+    "service": "api",
+    "vars": [],
+    "undelivered": []
+  }
+]

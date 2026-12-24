@@ -57,7 +57,25 @@ type Collector struct {
 
 	once sync.Once
 	wake chan struct{}
+
+	mu sync.Mutex
+	// soon is the machines owed a sample before their cadence says so.
+	soon map[int64]visit
 }
+
+// visit is one sample out of turn. second marks the one that is only there to
+// give the first something to be compared with, and it is never followed by a
+// third: a machine whose counters do not move would otherwise be asked every
+// few seconds for as long as guard runs.
+type visit struct {
+	at     time.Time
+	second bool
+}
+
+// secondSample is how long after a machine's first sample its next one is.
+// CPU is the difference between two readings, so waiting out the cadence for
+// the second would leave a new machine's CPU empty for that long again.
+const secondSample = 3 * time.Second
 
 // statsIdle is how long to sleep when nothing is being sampled at all —
 // nobody has a login stored, or everybody turned it off.
@@ -77,6 +95,7 @@ func (c *Collector) prepare() {
 			c.Runner = &remote.Runner{}
 		}
 		c.wake = make(chan struct{}, 1)
+		c.soon = map[int64]visit{}
 	})
 }
 
@@ -100,10 +119,18 @@ func (c *Collector) Run(ctx context.Context) {
 	}
 }
 
-// Wake asks for a pass now — called when a machine is added or its login
-// changes, so the first sample lands while its author is still on the page.
-func (c *Collector) Wake() {
+// Wake asks for a pass now, and for a sample of the machines it names whatever
+// their cadence says: called when one is added, resumed or given a login, so
+// that the figures land while its author is still on the page. Naming them is
+// what makes a corrected password count, on a machine whose last sample was a
+// refusal ten seconds ago.
+func (c *Collector) Wake(nodeIDs ...int64) {
 	c.prepare()
+	c.mu.Lock()
+	for _, id := range nodeIDs {
+		c.soon[id] = visit{at: time.Now()}
+	}
+	c.mu.Unlock()
 	select {
 	case c.wake <- struct{}{}:
 	default:
@@ -121,9 +148,25 @@ func (c *Collector) Round(ctx context.Context) time.Duration {
 	now := time.Now()
 	next := statsIdle
 	var due []model.Node
+	c.mu.Lock()
+	// Taken whole: a name that is not among these nodes is a machine with no
+	// login or a paused one, and nothing is owed to it.
+	soon := c.soon
+	c.soon = map[int64]visit{}
+	c.mu.Unlock()
 	for _, node := range nodes {
 		interval := node.StatsInterval()
 		if interval == 0 || !node.Enabled {
+			continue
+		}
+		if owed, ok := soon[node.ID]; ok {
+			if wait := owed.at.Sub(now); wait > 0 {
+				c.owe(node.ID, owed)
+				next = min(next, wait)
+			} else {
+				due = append(due, node)
+				next = min(next, interval)
+			}
 			continue
 		}
 		last := time.Time{}
@@ -142,23 +185,49 @@ func (c *Collector) Round(ctx context.Context) time.Duration {
 		}
 		next = min(next, remaining)
 	}
-	c.sample(ctx, due)
+	for _, id := range c.sample(ctx, due) {
+		if soon[id].second {
+			continue
+		}
+		c.owe(id, visit{at: time.Now().Add(secondSample), second: true})
+		next = min(next, secondSample)
+	}
 	return max(next, time.Second)
+}
+
+// owe keeps the sooner of two: somebody may have pressed something while the
+// round was still going.
+func (c *Collector) owe(nodeID int64, owed visit) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if have, ok := c.soon[nodeID]; !ok || owed.at.Before(have.at) {
+		c.soon[nodeID] = owed
+	}
 }
 
 // sample reads a set of machines concurrently, because a pass must not take as
 // long as the sum of its timeouts — and an unreachable box is exactly the one
-// that costs the full fifteen seconds.
-func (c *Collector) sample(ctx context.Context, nodes []model.Node) {
+// that costs the full fifteen seconds. It answers with the ones that gave their
+// CPU counters and have nothing to compare them against yet.
+func (c *Collector) sample(ctx context.Context, nodes []model.Node) []int64 {
 	var wait sync.WaitGroup
-	for _, node := range nodes {
+	halves := make([]bool, len(nodes))
+	for i, node := range nodes {
 		wait.Add(1)
-		go func(node model.Node) {
+		go func() {
 			defer wait.Done()
-			c.SampleNode(ctx, node.ID)
-		}(node)
+			stats := c.SampleNode(ctx, node.ID)
+			halves[i] = stats.Error == "" && stats.CPUTotal > 0 && !stats.HasCPU
+		}()
 	}
 	wait.Wait()
+	var half []int64
+	for i, node := range nodes {
+		if halves[i] {
+			half = append(half, node.ID)
+		}
+	}
+	return half
 }
 
 // SampleNode takes one sample and stores it. A failure is a stored sample too:

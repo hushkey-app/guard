@@ -57,7 +57,7 @@ func NavIcon(pattern string) string {
 }
 
 // navHidden lists routes that reach the sidebar some other way. /settings is
-// the gear in the footer card, so it must not also be a nav row.
+// the row at the rail's foot, so it must not also be one of a group's.
 //
 // /login and /status are not listed and do not need to be: they are `.raw`
 // routes, and a raw route is its own document — no shell, no sidebar. Listing

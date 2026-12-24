@@ -3,8 +3,8 @@
 **Scoped gate:**
 `go run github.com/mirairoad/howl-go/core/cmd/howl check && make test`
 
-**Read `../howl-go/llms.txt` before touching anything here** (the `replace` in
-`go.mod` points at it), or call the `howl_conventions` MCP tool. Go's toolchain
+**Read howl-go's `llms.txt` before touching anything here** (it is in the module
+cache: `go list -m -f '{{.Dir}}' github.com/mirairoad/howl-go`), or call the `howl_conventions` MCP tool. Go's toolchain
 rejects `_layout.templ` and `[id].templ`, so none of these names are guessable.
 
 - `index.templ` → a route. `index.client.templ` also renders through
@@ -19,6 +19,11 @@ rejects `_layout.templ` and `[id].templ`, so none of these names are guessable.
 
 **A client-side navigation swaps `#outlet` and nothing else.** Route-dependent
 markup put in the shell freezes on whichever page loaded first and only a
-refresh corrects it. That is why the sidebar lives in `layout.templ`.
+refresh corrects it. That is why the sidebar and the top bar live in
+`layout.templ`.
+
+**A new page** needs a line in `client/ui/masthead.go` (its name and one
+sentence) and, when it has buttons, a case in `pageActions` in `layout.templ`.
+The page itself starts with its content: no heading, no lede.
 
 Then read `.claude/skills/guard-ui/SKILL.md` and `docs/shadcn-templ.md`.

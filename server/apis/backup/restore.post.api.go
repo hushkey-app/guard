@@ -3,6 +3,7 @@ package backup
 import (
 	"github.com/hushkey-app/guard/internal/telemetry/model"
 	"github.com/hushkey-app/guard/server/apis/contract"
+	"github.com/hushkey-app/guard/server/apis/fleet"
 	"github.com/hushkey-app/guard/server/apis/store"
 	"github.com/mirairoad/howl-go/core/api"
 )
@@ -24,6 +25,7 @@ var Apply = api.Define(api.Spec[api.None, contract.RestoreRequest, model.Restore
 		if err != nil {
 			return model.RestoreReport{}, api.BadRequest(err.Error())
 		}
+		fleet.Get().Forget()
 		return report, nil
 	},
 })

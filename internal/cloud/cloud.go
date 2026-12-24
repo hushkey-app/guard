@@ -90,6 +90,27 @@ type RegistryMaker interface {
 	DeleteRegistry(ctx context.Context, creds Credentials, registry string) error
 }
 
+// RegistryCleaner is the provider half that can say what a registry's space is
+// spent on, and give some of it back.
+//
+// It is apart from Registries because browsing never needed any of it: a tag
+// listing shows names, and this answers when an image was pushed, which bytes
+// it shares with its neighbours, and which images have no tag left at all —
+// the ones a page of tags cannot show and a full registry is mostly made of.
+//
+// DeleteArtifact is addressed by digest rather than by tag, so what is removed
+// is the image that was looked at, not whatever the tag has moved to since.
+type RegistryCleaner interface {
+	// Artifacts is everything one repository holds, tagged or not.
+	Artifacts(ctx context.Context, creds Credentials, registry string, repo Repository) ([]Artifact, error)
+	// Manifests reads what the named images are made of. One that is no longer
+	// there is left out of the answer; anything else that goes wrong is an
+	// error, because a caller deciding what to delete must not mistake "could
+	// not read it" for "it is made of nothing".
+	Manifests(ctx context.Context, creds Credentials, registry, repo string, digests []string) (map[string]Manifest, error)
+	DeleteArtifact(ctx context.Context, creds Credentials, registry, repo, digest string) error
+}
+
 // Storages is the provider half that owns object storage: Vultr's S3
 // subscriptions, Cloudflare's R2 buckets.
 type Storages interface {
@@ -217,6 +238,9 @@ type Descriptor struct {
 type Capabilities struct {
 	Registries    bool `json:"registries"`
 	RegistryMaker bool `json:"registry_maker"`
+	// RegistryClean says a registry here can be kept under a size: guard can
+	// see when its images were pushed and what they are made of.
+	RegistryClean bool `json:"registry_clean"`
 	Storage       bool `json:"storage"`
 	StorageRename bool `json:"storage_rename"`
 	StorageKeys   bool `json:"storage_keys"`
@@ -266,6 +290,37 @@ type Tag struct {
 	Name      string `json:"name"`
 	Digest    string `json:"digest"`
 	SizeBytes int64  `json:"size_bytes"`
+}
+
+// Artifact is one image as the registry stores it: a digest, the tags that
+// point at it — none, for one whose tag has moved on — and when it arrived.
+type Artifact struct {
+	Digest string   `json:"digest"`
+	Tags   []string `json:"tags"`
+	// PushedAt is the last time anybody pushed it, under any of its tags. Zero
+	// when the provider's answer could not be read as a date, which is a
+	// reason to leave the image alone rather than to call it old.
+	PushedAt  time.Time `json:"pushed_at"`
+	SizeBytes int64     `json:"size_bytes"`
+}
+
+// Manifest is what one image is made of. Two images built from the same base
+// name the same blobs, so the sizes of a list of images do not add up to the
+// space they take — the blobs do, counted once each.
+type Manifest struct {
+	// Config is the digest of the image's configuration, which is the id
+	// docker prints for it once its tag has gone elsewhere.
+	Config string
+	Blobs  []Blob
+	// Children are the images an index points at, one per platform. An index
+	// has no blobs of its own.
+	Children []string
+}
+
+// Blob is one stored piece of an image.
+type Blob struct {
+	Digest string
+	Size   int64
 }
 
 // Storage is one object storage: a Vultr subscription or an R2 bucket.
@@ -408,6 +463,7 @@ func Describe(p Provider) Descriptor {
 	described := p.Describe()
 	_, registries := p.(Registries)
 	_, maker := p.(RegistryMaker)
+	_, cleaner := p.(RegistryCleaner)
 	_, storages := p.(Storages)
 	_, renamer := p.(StorageRenamer)
 	_, keys := p.(StorageKeys)
@@ -415,6 +471,7 @@ func Describe(p Provider) Descriptor {
 	described.Capabilities = Capabilities{
 		Registries:     registries,
 		RegistryMaker:  maker,
+		RegistryClean:  cleaner,
 		Storage:        storages,
 		StorageRename:  renamer,
 		StorageKeys:    keys,

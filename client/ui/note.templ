@@ -18,19 +18,19 @@ package ui
 templ Note(title string) {
 	<details class="group/note">
 		<summary
-			class="flex w-fit cursor-pointer list-none items-center gap-2 rounded-md py-1 pr-2 text-xs
+			class="flex w-fit cursor-pointer list-none items-center gap-2 rounded-md py-1 pr-2 text-sm
 				text-muted-foreground transition-colors hover:text-foreground
 				focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring
 				[&::-webkit-details-marker]:hidden"
 		>
-			@Icon("info", "size-3.5 shrink-0 opacity-70")
+			@Icon("info", "size-4 shrink-0")
 			<span class="font-medium">{ title }</span>
-			@Icon("chevron", "size-3 shrink-0 opacity-60 transition-transform duration-150 group-open/note:rotate-180 motion-reduce:transition-none")
+			@Icon("chevron", "size-4 shrink-0 transition-transform duration-150 group-open/note:rotate-180 motion-reduce:transition-none")
 		</summary>
 		<!-- Indented under the summary and hung off a hairline, so an open note
 		     reads as belonging to the row that opened it rather than as the page
 		     resuming. -->
-		<div class="mt-2 ml-[.4rem] border-l border-border pl-4 text-xs leading-relaxed text-muted-foreground [&_code]:font-mono [&_code]:text-[.7rem] [&_code]:text-foreground [&>p+p]:mt-2">
+		<div class="mt-2 ml-2 max-w-3xl border-l border-border pl-4 text-sm leading-6 text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_code]:text-foreground [&>p+p]:mt-2">
 			{ children... }
 		</div>
 	</details>

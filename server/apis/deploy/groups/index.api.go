@@ -2,6 +2,7 @@ package groups
 
 import (
 	"github.com/hushkey-app/guard/internal/telemetry/model"
+	"github.com/hushkey-app/guard/server/apis/fleet"
 	"github.com/hushkey-app/guard/server/apis/store"
 	"github.com/mirairoad/howl-go/core/api"
 )
@@ -16,6 +17,16 @@ var Groups = api.Define(api.Spec[api.None, api.None, []model.DeployGroup]{
 	Name:  "Deploy Groups",
 	Roles: []string{"admin"},
 	Handler: func(r *api.Request[api.None, api.None]) ([]model.DeployGroup, error) {
-		return store.Get().DeployGroups()
+		// Somebody has the page open, so who is on which network is worth
+		// keeping up with.
+		fleet.Get().Watch()
+		groups, err := store.Get().DeployGroups()
+		if err != nil {
+			return nil, err
+		}
+		for at := range groups {
+			groups[at] = drawn(groups[at])
+		}
+		return groups, nil
 	},
 })

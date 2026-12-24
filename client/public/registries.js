@@ -15,6 +15,8 @@ import { adminHeaders, el, muted, number, qs, qsa, relativeTime, request, text }
 import { ensure, get as stored } from "./store.js";
 import { ask } from "./cluster.js";
 import { can, cloudAccounts, cloudProviders } from "./cloud.js";
+import { cleanupOf, onCleanupChange, readCleanups } from "./retention.js";
+import { closeWizard, openWizard, wizard, wizardError } from "./wizard.js";
 
 // The overview is the only thing fetched without being asked, and even then
 // not often: it is a call out to the provider, not a read of guard's own
@@ -87,13 +89,22 @@ async function refreshExplorer(force) {
   const draw = () => {
     if (!drill.registry) renderOverview();
   };
+  // Guard's own database, so it answers long before the provider does. A row
+  // without it says "Set up clean-up", which is worth not saying by mistake, and
+  // not worth an error across the page.
+  const cleanups = readCleanups(draw).catch(() => {});
   try {
-    await fetchOverview(force, draw);
+    await Promise.all([fetchOverview(force, draw), cleanups]);
     status("");
   } catch (failure) {
     status(failure.message);
   }
 }
+
+onCleanupChange((everything) => {
+  if (everything) refreshExplorer(true);
+  else if (!drill.registry) renderOverview();
+});
 
 function status(message) {
   const node = qs("[data-registry-status]");
@@ -168,7 +179,10 @@ function renderOverview() {
   const create = qs("[data-registry-new]");
   if (create) {
     const possible = [...capabilities.values()].some((entry) => entry.registry_maker);
-    create.classList.toggle("hidden", !possible);
+    // The attribute rather than a class: `hidden` the class replaces the
+    // button's own display, so taking it away leaves a block with its icon
+    // sitting on top of its label.
+    create.hidden = !possible;
   }
 }
 
@@ -194,11 +208,13 @@ function registryRow(account, registry, capable) {
   row.tabIndex = 0;
   row.setAttribute("role", "button");
 
-  const names = el("div", "flex min-w-0 flex-1 flex-col gap-0.5");
+  // A line of its own on a phone, where the buttons would leave a name three
+  // letters wide.
+  const names = el("div", "flex min-w-0 flex-1 basis-full flex-col gap-0.5 sm:basis-0");
   const title = el("div", "flex min-w-0 items-center gap-2");
   title.append(
     el("p", "truncate font-medium", registry.name),
-    el("span", "cn-badge cn-badge-variant-secondary inline-flex w-fit shrink-0 items-center whitespace-nowrap uppercase", registry.region || account.provider),
+    el("span", "cn-badge cn-badge-variant-secondary inline-flex w-fit shrink-0 items-center whitespace-nowrap", registry.region || account.provider),
   );
   if (registry.public) {
     title.append(el("span", "cn-badge cn-badge-variant-outline inline-flex w-fit shrink-0 items-center whitespace-nowrap", "public"));
@@ -209,6 +225,9 @@ function registryRow(account, registry, capable) {
   const allowed = registry.storage_allowed_bytes || 0;
   const share = allowed ? Math.min(1, used / allowed) : 0;
 
+  // The columns are gone at this width, and how full it is is still the question.
+  if (allowed) names.append(el("p", `text-xs md:hidden ${muted}`, `${bytes(used)} of ${bytes(allowed)}`));
+
   // The figures in fixed columns, so they line up down the list — the whole
   // reason this is a list. The meter sits where the cluster row's check strip
   // does, and turns at ninety per cent because that is the row somebody opened
@@ -216,7 +235,7 @@ function registryRow(account, registry, capable) {
   const storage = figure("Storage");
   storage.append(
     el("p", "font-mono text-sm tabular-nums", allowed ? bytes(used) : "—"),
-    el("p", `text-[.6rem] ${muted}`, allowed ? `of ${bytes(allowed)}` : "no quota reported"),
+    el("p", `text-xs ${muted}`, allowed ? `of ${bytes(allowed)}` : "no quota"),
   );
   const meter = el("div", "hidden h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-muted xl:flex");
   const fill = el("div", "h-full rounded-full");
@@ -227,11 +246,24 @@ function registryRow(account, registry, capable) {
   meter.appendChild(fill);
 
   const since = figure("Added");
+  // The first column to go when there is not room for all of them.
+  since.classList.replace("md:flex", "lg:flex");
   since.append(el("p", "text-sm", registry.created ? new Date(registry.created).toLocaleDateString() : "—"));
 
-  row.append(names, storage, meter, since);
+  row.append(names, storage, meter);
+  if (capable.registry_clean) {
+    const cleanup = cleanupOf(account, registry);
+    const kept = figure("Clean-up", "w-32");
+    kept.append(el("p", `text-sm ${cleanup.on ? "" : muted}`, cleanup.value), el("p", `text-xs ${muted}`, cleanup.line));
+    row.append(kept, since, cleanup.button);
+    if (cleanup.needsYou) {
+      title.append(el("span", "cn-badge inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-wait-bg text-xs text-wait-text", "needs you"));
+    }
+  } else {
+    row.append(since);
+  }
   if (capable.registry_maker) {
-    const remove = el("button", "cn-btn cn-btn-variant-ghost cn-btn-size-sm shrink-0 text-muted-foreground hover:text-destructive", "Delete");
+    const remove = el("button", "cn-button inline-flex items-center justify-center cn-button-variant-ghost cn-button-size-sm shrink-0 text-muted-foreground hover:text-destructive", "Delete");
     remove.type = "button";
     remove.dataset.registryDelete = registry.id;
     remove.dataset.registryDeleteAccount = account.id;
@@ -243,10 +275,10 @@ function registryRow(account, registry, capable) {
 
 // figure is one fixed column of the row — the same width the cluster list
 // uses, because the two pages are read the same way.
-function figure(label) {
-  const box = el("div", "hidden w-24 shrink-0 flex-col md:flex");
+function figure(label, width = "w-24") {
+  const box = el("div", `hidden ${width} shrink-0 flex-col md:flex`);
   box.title = label;
-  box.append(el("p", `text-[.6rem] uppercase tracking-[.14em] ${muted}`, label));
+  box.append(el("p", `text-xs  ${muted}`, label));
   return box;
 }
 
@@ -372,7 +404,7 @@ function tagRow(tag) {
   row.append(
     selectCell("tags", tag.name, selectedTags.has(tag.name)),
     td(tag.name, "max-w-sm truncate font-mono text-xs font-medium"),
-    td(digest ? digest.slice(0, 12) : "—", `font-mono text-[.65rem] ${muted}`),
+    td(digest ? digest.slice(0, 12) : "—", `font-mono text-xs ${muted}`),
     td(tag.size_bytes ? bytes(tag.size_bytes) : "—", "whitespace-nowrap font-mono text-xs"),
     actionCell("Delete", { tagDelete: tag.name }),
   );
@@ -432,7 +464,7 @@ function syncSelection(scope) {
   }
   const batch = qs(`[data-batch-delete="${scope}"]`);
   if (batch && !batch.disabled) {
-    batch.classList.toggle("hidden", set.size === 0);
+    batch.hidden = set.size === 0;
     batch.textContent = `Delete ${set.size} selected`;
   }
 }
@@ -496,18 +528,24 @@ async function batchDeleteTags() {
 
 // ---- creating and deleting a registry ----
 
+// Why the first step cannot be left yet, or "".
+let blockedBy = "";
+
+// Scoped to the wizard: the rows of the list carry data-registry-account too.
+const fieldOf = (name) => qs(`[data-registry-${name}]`, qs('form[data-wizard="registry-new"]'));
+
 async function openForm() {
-  const form = qs("[data-registry-form]");
+  const form = openWizard("registry-new");
   if (!form) return;
-  form.hidden = false;
-  const select = qs("[data-registry-account]", form);
+  form.reset();
+  const select = fieldOf("account");
   const [all] = await Promise.all([cloudAccounts(), cloudProviders()]);
   const list = all.filter((account) => can(account, "registry_maker"));
   if (!list.length) {
-    placeholder(select, "No accounts that can create one");
-    placeholder(qs("[data-registry-region]", form), "No account to ask");
-    creatable(false);
-    formStatus("No stored account is at a provider guard can order a registry from.");
+    placeholder(select, "No account can create one");
+    placeholder(fieldOf("region"), "No account to ask");
+    blockedBy = "No stored account is at a provider guard can order a registry from.";
+    wizardError("registry-new", blockedBy);
     return;
   }
   select.replaceChildren(...list.map((account) => new Option(account.name, String(account.id))));
@@ -525,94 +563,79 @@ function placeholder(select, message) {
   select.replaceChildren(option);
 }
 
-function creatable(allowed) {
-  const button = qs("[data-registry-create]");
-  if (button) button.disabled = !allowed;
-}
-
-function formStatus(message) {
-  const note = qs("[data-registry-form-status]");
-  if (note) note.textContent = message || "";
-}
-
 async function fillRegistryOptions() {
-  const accountID = Number(qs("[data-registry-account]").value);
-  const regionSelect = qs("[data-registry-region]");
-  const planSelect = qs("[data-registry-plan]");
-  if (!accountID) {
-    placeholder(regionSelect, "Choose an account first");
-    creatable(false);
-    return;
-  }
-  placeholder(regionSelect, "Asking the provider…");
-  formStatus("Asking the provider where a registry can live…");
+  const accountID = Number(fieldOf("account").value);
+  const select = fieldOf("region");
+  placeholder(select, "Asking the provider…");
+  blockedBy = "Still asking the provider where a registry can live.";
+  wizardError("registry-new", "");
+  let answer;
   try {
     if (!registryOptions.has(accountID)) {
       registryOptions.set(accountID, await request(`/api/registries/options?account=${accountID}`, { headers: adminHeaders() }));
     }
-    const answer = registryOptions.get(accountID) || {};
-    const regions = answer.regions || [];
-    if (!regions.length) {
-      placeholder(regionSelect, "This account offers no regions");
-      creatable(false);
-      formStatus("The provider listed no registry regions for this account.");
-      return;
-    }
-    regionSelect.replaceChildren(...regions.map((region) => {
-      const option = new Option(region.name, region.id);
-      option.disabled = !region.available;
-      return option;
-    }));
-    const first = [...regionSelect.options].find((option) => !option.disabled);
-    if (first) first.selected = true;
-
-    const plans = answer.plans || [];
-    qs("[data-registry-plan-field]").hidden = !plans.length;
-    planSelect.replaceChildren(...plans.map((plan) => {
-      const label = [plan.name || plan.id, plan.storage_gb ? `${plan.storage_gb} GB` : "", plan.price ? `$${plan.price}/mo` : ""]
-        .filter(Boolean).join(" · ");
-      return new Option(label, plan.id);
-    }));
-    creatable(!!first);
-    formStatus("");
+    answer = registryOptions.get(accountID) || {};
   } catch (failure) {
-    placeholder(regionSelect, "Could not read the regions");
-    creatable(false);
-    formStatus(failure.message);
+    if (Number(fieldOf("account")?.value) !== accountID) return;
+    placeholder(select, "Could not read the regions");
+    blockedBy = failure.message;
+    wizardError("registry-new", blockedBy);
+    return;
   }
+  // Another account was picked while this one was being asked about.
+  if (Number(fieldOf("account")?.value) !== accountID) return;
+  const regions = answer.regions || [];
+  select.replaceChildren(...regions.map((region) => {
+    const option = new Option(region.name, region.id);
+    option.disabled = !region.available;
+    return option;
+  }));
+  const first = [...select.options].find((option) => !option.disabled);
+  if (!first) {
+    if (!regions.length) placeholder(select, "This account offers no regions");
+    blockedBy = "The provider lists nowhere this account can order a registry.";
+    wizardError("registry-new", blockedBy);
+    return;
+  }
+  first.selected = true;
+  blockedBy = "";
+
+  const plans = answer.plans || [];
+  fieldOf("plan-field").hidden = !plans.length;
+  fieldOf("plan").replaceChildren(...plans.map((plan) => {
+    const label = [plan.name || plan.id, plan.storage_gb ? `${plan.storage_gb} GB` : "", plan.price ? `$${plan.price} a month` : ""]
+      .filter(Boolean).join(", ");
+    const option = new Option(label, plan.id);
+    option.dataset.price = plan.price || "";
+    return option;
+  }));
 }
 
-async function createRegistry() {
-  const accountID = Number(qs("[data-registry-account]").value);
-  const region = qs("[data-registry-region]").value;
-  const plan = qs("[data-registry-plan-field]").hidden ? "" : qs("[data-registry-plan]").value;
-  const isPublic = qs("[data-registry-public]").checked;
-  const name = qs("[data-registry-label]").value.trim();
-  if (!name) { formStatus("A name is required."); return; }
-  if (!accountID || !region) { formStatus("Choose an account and a region first."); return; }
-  const yes = await ask({
-    title: `Create ${name}?`,
-    body: isPublic
-      ? "The provider bills this registry from the moment it is created. It will be public: anybody can pull from it without a credential."
-      : "The provider bills this registry from the moment it is created, until it is deleted.",
-    confirm: "Create it",
-  });
-  if (!yes) return;
-  formStatus("Ordering…");
-  try {
+function sayCost() {
+  const price = fieldOf("plan-field").hidden ? "" : fieldOf("plan").selectedOptions[0]?.dataset.price;
+  const account = fieldOf("account").selectedOptions[0]?.text;
+  fieldOf("cost").textContent =
+    `${account} is billed ${price ? `$${price} a month ` : ""}from the moment the provider accepts this, until it is deleted.`;
+}
+
+wizard("registry-new", {
+  enter(step) { if (step === 1) sayCost(); },
+  check(step) { return step === 0 ? blockedBy : ""; },
+  async submit() {
     await request("/api/registries", {
       method: "POST", headers: adminHeaders(),
-      body: JSON.stringify({ account_id: accountID, name, region, plan, public: isPublic }),
+      body: JSON.stringify({
+        account_id: Number(fieldOf("account").value),
+        name: fieldOf("label").value.trim(),
+        region: fieldOf("region").value,
+        plan: fieldOf("plan-field").hidden ? "" : fieldOf("plan").value,
+        public: fieldOf("public").checked,
+      }),
     });
-    formStatus("");
-    qs("[data-registry-form]").hidden = true;
-    qs("[data-registry-label]").value = "";
-    qs("[data-registry-public]").checked = false;
+    closeWizard("registry-new");
     await refreshExplorer(true);
-  } catch (failure) {
-    formStatus(failure.message);
-  }
-}
+  },
+});
 
 async function deleteRegistry(accountID, registryID, name) {
   const yes = await ask({
@@ -638,7 +661,8 @@ document.addEventListener("input", (event) => {
 });
 
 document.addEventListener("change", (event) => {
-  if (event.target.closest("[data-registry-account]")) { fillRegistryOptions(); return; }
+  if (event.target.matches("select[data-registry-account]")) { fillRegistryOptions(); return; }
+  if (event.target.matches("select[data-registry-plan]")) { sayCost(); return; }
   const all = event.target.closest("[data-select-all]");
   if (all) {
     const scope = all.dataset.selectAll;
@@ -676,8 +700,6 @@ document.addEventListener("click", (event) => {
 
   if (event.target.closest("[data-registry-refresh]")) { refreshExplorer(true); return; }
   if (event.target.closest("[data-registry-new]")) { openForm(); return; }
-  if (event.target.closest("[data-registry-cancel]")) { qs("[data-registry-form]").hidden = true; return; }
-  if (event.target.closest("[data-registry-create]")) { createRegistry(); return; }
 
   const removeRegistry = event.target.closest("[data-registry-delete]");
   if (removeRegistry) {

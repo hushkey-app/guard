@@ -2,6 +2,7 @@ package cluster
 
 import (
 	"github.com/hushkey-app/guard/internal/telemetry/model"
+	"github.com/hushkey-app/guard/server/apis/fleet"
 	"github.com/hushkey-app/guard/server/apis/prober"
 	"github.com/hushkey-app/guard/server/apis/store"
 	"github.com/mirairoad/howl-go/core/api"
@@ -28,6 +29,11 @@ var CheckNow = api.Define(api.Spec[api.None, api.None, []model.Node]{
 		// "is it back yet", and a node checked two seconds ago is exactly the
 		// one being asked about.
 		p.RoundAll(r.Context())
-		return store.Get().Nodes()
+		nodes, err := store.Get().Nodes()
+		if err != nil {
+			return nil, err
+		}
+		fleet.Get().Attach(nodes)
+		return nodes, nil
 	},
 })

@@ -880,3 +880,29 @@ func TestARunWithNoStoredCommandBehindIt(t *testing.T) {
 		t.Fatal("a locked machine must refuse a typed command")
 	}
 }
+
+// The page about one machine draws the card the list draws, so it has to be
+// handed the same reading. It was not: Node() skipped the sample, and
+// /cluster/{id} showed a dash for a CPU the list had a number for.
+func TestOneMachineCarriesTheReadingTheListCarries(t *testing.T) {
+	store := NewStore(100)
+	t.Cleanup(func() { store.Close() })
+	node := machine(t, store)
+	if err := store.RecordStats(node.ID, model.HostStats{At: time.Now(), HasCPU: true, CPUPercent: 25, MemUsedKB: 3, MemTotalKB: 8}); err != nil {
+		t.Fatal(err)
+	}
+	fleet, err := store.Nodes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	one, err := store.Node(node.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fleet[0].Stats == nil || one.Stats == nil {
+		t.Fatalf("list has a reading: %v, the one machine has: %v", fleet[0].Stats != nil, one.Stats != nil)
+	}
+	if one.Stats.CPUPercent != fleet[0].Stats.CPUPercent || len(one.CPUHistory) != len(fleet[0].CPUHistory) {
+		t.Errorf("one machine read %+v, the list read %+v", one.Stats, fleet[0].Stats)
+	}
+}

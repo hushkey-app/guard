@@ -1,0 +1,91 @@
+package components
+
+import (
+	"github.com/axadrn/shadcn-templ/v2/components/button"
+	"github.com/hushkey-app/guard/client/ui"
+)
+
+// NetworksSheet is the cloud accounts from the provider's side: every private
+// network, every machine on it, and the firewall groups in front of them —
+// watched by guard or not.
+//
+// It is the other half of the cluster page, which lists what is watched. The
+// question it answers is "what have I got that is not on this page", so a machine
+// nobody watches has the one button here, and one that is watched says so.
+//
+// Guard draws it from its own reading of each account (internal/fleet), so it can
+// stay open and keep up without asking the provider anything for it.
+templ NetworksSheet() {
+	@Sheet(SheetProps{
+		Name:        "networks",
+		Title:       "Networks",
+		Description: "Every machine in your cloud accounts, by the private network it is on.",
+		Wide:        true,
+	}) {
+		@SheetBody("space-y-8") {
+			<p data-networks-status role="status" class="text-sm text-muted-foreground empty:hidden">Reading your cloud accounts…</p>
+			<div data-networks class="space-y-8 empty:hidden"></div>
+			<div data-networks-none hidden class="rounded-xl border border-dashed border-border px-6 py-10 text-center">
+				<p class="text-sm font-semibold">No cloud account with machines in it</p>
+				<p class="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">Add one, and its networks, machines and firewall groups are listed here.</p>
+				@button.Button(button.Props{Href: "/settings/cloud", Variant: button.VariantOutline, Size: button.SizeSm, Class: "mt-4"}) {
+					Cloud accounts
+				}
+			</div>
+		}
+		@SheetFoot() {
+			@SheetCancel("Close")
+		}
+	}
+	<template data-network-section>
+		<section class="space-y-2">
+			<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+				<h3 data-title class="text-sm font-semibold"></h3>
+				<span data-range class="font-mono text-xs text-muted-foreground empty:hidden"></span>
+				<span data-count class="ml-auto text-xs text-muted-foreground"></span>
+			</div>
+			<div data-rows class="divide-y divide-border overflow-hidden rounded-xl border border-border empty:hidden"></div>
+		</section>
+	</template>
+	<template data-network-instance>
+		<div data-instance class="flex min-h-14 items-center gap-3 px-4 py-2.5">
+			<span data-dot class="size-2.5 shrink-0 rounded-full"></span>
+			<div class="min-w-0 flex-1">
+				<p class="flex min-w-0 items-baseline gap-2">
+					<span data-name class="truncate text-sm font-semibold"></span>
+					<span data-note class="shrink-0 text-xs text-muted-foreground empty:hidden"></span>
+				</p>
+				<p data-where class="flex min-w-0 flex-wrap items-baseline gap-x-3 text-xs text-muted-foreground"></p>
+			</div>
+			<a data-watched hidden class="inline-flex shrink-0 items-center gap-1 rounded-sm text-xs text-muted-foreground hover:text-foreground hover:underline">
+				@ui.Icon("check", "size-4 text-primary")
+				Watched
+			</a>
+			@button.Button(button.Props{
+				Type:       button.TypeButton,
+				Variant:    button.VariantOutline,
+				Size:       button.SizeSm,
+				Attributes: templ.Attributes{"data-network-login": true, "hidden": true, "title": "Guard needs a login to read this machine's CPU, memory and disk, and to deploy to it"},
+			}) {
+				Add login
+			}
+			@button.Button(button.Props{
+				Type:       button.TypeButton,
+				Variant:    button.VariantOutline,
+				Size:       button.SizeSm,
+				Attributes: templ.Attributes{"data-network-watch": true, "hidden": true},
+			}) {
+				Watch
+			}
+		</div>
+	</template>
+	<template data-network-firewall>
+		<div class="px-4 py-2.5">
+			<p class="flex min-w-0 items-baseline gap-2">
+				<span data-name class="truncate text-sm font-semibold"></span>
+				<span data-note class="shrink-0 text-xs text-muted-foreground"></span>
+			</p>
+			<p data-members class="text-[.8125rem] leading-[1.1875rem] text-muted-foreground wrap-anywhere"></p>
+		</div>
+	</template>
+}
