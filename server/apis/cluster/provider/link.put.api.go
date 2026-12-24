@@ -1,12 +1,16 @@
 package provider
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"log/slog"
 
+	"github.com/hushkey-app/guard/internal/fleet"
 	"github.com/hushkey-app/guard/internal/telemetry/model"
+	"github.com/hushkey-app/guard/internal/vultr"
 	"github.com/hushkey-app/guard/server/apis/cloud"
+	apifleet "github.com/hushkey-app/guard/server/apis/fleet"
 	"github.com/hushkey-app/guard/server/apis/store"
 	"github.com/mirairoad/howl-go/core/api"
 )
@@ -30,6 +34,7 @@ var Link = api.Define(api.Spec[api.None, model.ProviderLink, model.Node]{
 		if link.NodeID <= 0 {
 			return model.Node{}, api.Invalid("node_id", "must name a machine")
 		}
+		var instance vultr.Instance
 		if link.InstanceID != "" {
 			if err := link.Validate(); err != nil {
 				return model.Node{}, api.BadRequest(err.Error())
@@ -38,9 +43,10 @@ var Link = api.Define(api.Spec[api.None, model.ProviderLink, model.Node]{
 			if err != nil {
 				return model.Node{}, err
 			}
-			if _, err := cloud.Client.Instance(r.Context(), key, link.InstanceID); err != nil {
+			if instance, err = cloud.Client.Instance(r.Context(), key, link.InstanceID); err != nil {
 				return model.Node{}, cloud.Fail(err)
 			}
+			link.Name = model.ProviderName(fleet.Name(instance))
 			taken, name, err := store.Get().NodeForInstance(link.AccountID, link.InstanceID)
 			if err != nil {
 				return model.Node{}, err
@@ -59,6 +65,28 @@ var Link = api.Define(api.Spec[api.None, model.ProviderLink, model.Node]{
 		slog.Info("machine cloud link",
 			slog.Int64("node", node.ID), slog.String("name", node.Name),
 			slog.Int64("account", link.AccountID), slog.String("instance", link.InstanceID))
-		return node, nil
+		if !node.Linked() {
+			// It may have been in a deploy group because of where it was.
+			apifleet.Get().Stir()
+			return node, nil
+		}
+		return joined(r.Context(), node, instance)
 	},
 })
+
+// joined is a machine that has just become an instance: known by what was read
+// about it a moment ago, in whatever deploy groups its networks put it in, and
+// answered with its addresses rather than without them until the next read.
+func joined(ctx context.Context, node model.Node, instance vultr.Instance) (model.Node, error) {
+	reader := apifleet.Get()
+	reader.Put(ctx, node.ProviderAccountID, instance)
+	if err := reader.Apply(node.ProviderAccountID); err != nil {
+		return model.Node{}, err
+	}
+	reader.Stir()
+	node, err := store.Get().Node(node.ID)
+	if err != nil {
+		return model.Node{}, err
+	}
+	return apifleet.Attach(node), nil
+}

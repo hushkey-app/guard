@@ -2,10 +2,7 @@ package components
 
 import (
 	"github.com/axadrn/shadcn-templ/v2/components/button"
-	"github.com/axadrn/shadcn-templ/v2/components/card"
-	"github.com/axadrn/shadcn-templ/v2/components/field"
 	"github.com/axadrn/shadcn-templ/v2/components/input"
-	"github.com/axadrn/shadcn-templ/v2/components/table"
 	"github.com/hushkey-app/guard/client/ui"
 )
 
@@ -17,123 +14,91 @@ import (
 // stores it once: asking for it per feature would only mean the same secret
 // typed three times and revoked once.
 
-// CloudAccountForm adds a provider API key.
-//
-// The provider select, the word above the secret box and whether there is a
-// second box at all are all drawn from /api/cloud/providers rather than
-// written here. Vultr calls its secret an API key and Cloudflare calls it an
-// API token, and using the provider's own word is the difference between
-// finding the page it is minted on and not — so the form asks the server what
-// this provider calls things, and a third provider is a package rather than
-// an edit to this file.
-templ CloudAccountForm() {
-	@card.Card() {
-		@card.Content() {
-			<form data-cloud-account-form class="space-y-5">
-				<div class="grid gap-4 sm:grid-cols-2">
-					@field.Field() {
-						@field.Label(field.LabelProps{For: "cloud-account-name"}) {
-							Name
-						}
-						@input.Input(input.Props{
-							ID:          "cloud-account-name",
-							Placeholder: "Vultr production",
-							Required:    true,
-							Attributes:  templ.Attributes{"data-account": "name", "autocomplete": "off"},
-						})
-						@field.Description() {
-							What this account is called on the registries, cluster and storage pages.
-						}
-					}
-					@ui.Field("", "cloud-account-provider", "Provider") {
-						<span class="relative flex items-center">
-							<select
-								id="cloud-account-provider"
-								data-account="provider"
-								class="cn-native-select text-sm text-foreground [&_option]:bg-popover [&_option]:text-popover-foreground"
-							>
-								<option value="vultr" selected>Vultr</option>
-							</select>
-							@ui.Chevron()
-						</span>
-					}
-				</div>
-				<div data-account-external-field hidden>
-					@field.Field() {
-						@field.Label(field.LabelProps{For: "cloud-account-external"}) {
-							<span data-account-external-label>Account ID</span>
-						}
-						@input.Input(input.Props{
-							ID:         "cloud-account-external",
-							Class:      "font-mono",
-							Attributes: templ.Attributes{"data-account": "external_id", "autocomplete": "off"},
-						})
-						@field.Description() {
-							<span data-account-external-hint></span>
-						}
-					}
-				</div>
-				<div data-account-s3-field hidden class="grid gap-4 sm:grid-cols-2">
-					@field.Field() {
-						@field.Label(field.LabelProps{For: "cloud-account-s3-access"}) {
-							<span data-account-s3-label>S3 access key</span>
-						}
-						@input.Input(input.Props{
-							ID:         "cloud-account-s3-access",
-							Class:      "font-mono",
-							Attributes: templ.Attributes{"data-account": "s3_access_key", "autocomplete": "off"},
-						})
-						@field.Description() {
-							<span data-account-s3-hint></span>
-						}
-					}
-					@field.Field() {
-						@field.Label(field.LabelProps{For: "cloud-account-s3-secret"}) {
-							S3 secret key
-						}
-						@input.Input(input.Props{
-							ID:         "cloud-account-s3-secret",
-							Type:       "password",
-							Class:      "font-mono",
-							Attributes: templ.Attributes{"data-account": "s3_secret_key", "autocomplete": "off"},
-						})
-						@field.Description() {
-							Proved before it is stored and sealed like the rest. This is the pair that
-							reads the objects themselves, so guard only ever reads with it.
-						}
-					}
-				</div>
-				@field.Field() {
-					@field.Label(field.LabelProps{For: "cloud-account-key"}) {
-						<span data-account-key-label>Account API key</span>
-					}
-					@input.Input(input.Props{
-						ID:          "cloud-account-key",
-						Type:        "password",
-						Placeholder: "The provider's account API key",
-						Required:    true,
-						Class:       "font-mono",
-						Attributes:  templ.Attributes{"data-account": "api_key", "autocomplete": "off"},
-					})
-					@field.Description() {
-						Proved against the provider before it is stored, then sealed like the SSH
-						passwords. It never comes back to this page.
-						<span data-account-key-hint></span>
-					}
-				}
-				<div class="flex flex-wrap items-center gap-3 border-t border-border pt-5">
-					@button.Button(button.Props{Type: button.TypeSubmit}) {
-						Add account
-					}
-					<span data-cloud-account-status class="text-sm text-muted-foreground"></span>
-				</div>
-			</form>
-		}
+// CloudAccountActions is what the top bar offers on the accounts page.
+templ CloudAccountActions() {
+	@button.Button(button.Props{Type: button.TypeButton, Size: button.SizeSm, Attributes: templ.Attributes{"data-account-new": true}}) {
+		@ui.Icon("plus", "size-4")
+		@ActionLabel("Add account")
 	}
 }
 
-// CloudAccountList shows the stored keys — names, providers, dots — and the
-// one thing about an account that can be changed rather than re-created.
+// CloudAccountWizard adds a provider API key.
+//
+// The providers, the word above the secret box and whether there are more boxes
+// at all are drawn from /api/cloud/providers rather than written here. Vultr calls
+// its secret an API key and Cloudflare calls it an API token, and using the
+// provider's own word is the difference between finding the page it is minted on
+// and not — so the form asks the server what this provider calls things, and a
+// third provider is a package rather than an edit to this file.
+templ CloudAccountWizard() {
+	@Wizard(WizardProps{
+		SheetProps: SheetProps{Name: "account", Title: "Add a cloud account"},
+		Steps: []WizardStep{
+			{"Provider", "Whose account it is, and what to call it here."},
+			{"Key", "Guard asks the provider one question with it before storing it."},
+		},
+		Submit:         "Check and add",
+		FormAttributes: templ.Attributes{"data-cloud-account-form": true},
+	}) {
+		@WizardPanel(0, "space-y-5") {
+			<fieldset class="min-w-0 space-y-2">
+				<legend class="mb-1.5 text-sm font-semibold">Provider</legend>
+				<div data-account-providers class="space-y-2">
+					<p class="text-sm text-muted-foreground">Reading what this guard can talk to…</p>
+				</div>
+			</fieldset>
+			@Labelled("cloud-account-name", "Name", "What it is called on the registries, cluster and storage pages.") {
+				@input.Input(input.Props{ID: "cloud-account-name", Placeholder: "Production", Required: true, Attributes: templ.Attributes{"data-account": "name", "maxlength": "80", "autocomplete": "off", "data-invalid": "Give the account a name."}})
+			}
+		}
+		@WizardPanel(1, "space-y-5") {
+			<div data-account-external-field hidden>
+				<div data-field class="flex min-w-0 flex-col gap-1.5">
+					<label for="cloud-account-external" data-account-external-label class="text-sm font-semibold">Account ID</label>
+					@input.Input(input.Props{ID: "cloud-account-external", Class: "font-mono", Attributes: templ.Attributes{"data-account": "external_id", "autocomplete": "off", "spellcheck": "false", "data-invalid": "This provider needs it beside the key."}})
+					<p data-field-error id="cloud-account-external-error" hidden class="text-[.8125rem] leading-[1.125rem] text-destructive"></p>
+					<p data-account-external-hint class="text-[.8125rem] leading-[1.125rem] text-muted-foreground"></p>
+				</div>
+			</div>
+			<div data-field class="flex min-w-0 flex-col gap-1.5">
+				<label for="cloud-account-key" data-account-key-label class="text-sm font-semibold">API key</label>
+				@input.Input(input.Props{ID: "cloud-account-key", Type: "password", Required: true, Class: "font-mono", Attributes: templ.Attributes{"data-account": "api_key", "autocomplete": "new-password", "data-wizard-focus": true, "data-invalid": "Paste the key."}})
+				<p data-field-error id="cloud-account-key-error" hidden class="text-[.8125rem] leading-[1.125rem] text-destructive"></p>
+				<p data-account-key-hint class="text-[.8125rem] leading-[1.125rem] text-muted-foreground"></p>
+			</div>
+			<!-- Only for a provider that needs a second pair stored to open a
+			     bucket. It is optional, so it is under a rule and says so. -->
+			<fieldset data-account-s3-field hidden class="space-y-4 border-t border-rule pt-5">
+				<legend class="sr-only">Opening buckets, optional</legend>
+				<div>
+					<p class="text-sm font-semibold"><span data-account-s3-label>S3 access key</span>, optional</p>
+					<p data-account-s3-hint class="mt-1 text-[.8125rem] leading-[1.1875rem] text-muted-foreground"></p>
+				</div>
+				<div class="grid gap-4 sm:grid-cols-2">
+					@Labelled("cloud-account-s3-access", "Access key ID", "") {
+						@input.Input(input.Props{ID: "cloud-account-s3-access", Class: "font-mono", Attributes: templ.Attributes{"data-account": "s3_access_key", "autocomplete": "off", "spellcheck": "false"}})
+					}
+					@Labelled("cloud-account-s3-secret", "Secret access key", "") {
+						@input.Input(input.Props{ID: "cloud-account-s3-secret", Type: "password", Class: "font-mono", Attributes: templ.Attributes{"data-account": "s3_secret_key", "autocomplete": "new-password"}})
+					}
+				</div>
+			</fieldset>
+			<p class="text-sm text-muted-foreground">Guard seals the key like the SSH passwords and never shows it again. To change it later, delete the account and add it back.</p>
+		}
+	}
+	<template data-provider-choice>
+		<label class="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-4 hover:bg-raised has-checked:border-primary has-checked:inset-ring-[0.5px] has-checked:inset-ring-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
+			<input type="radio" name="provider" data-account="provider" class="mt-0.5 size-4 shrink-0 accent-primary"/>
+			<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+				<span data-name class="text-sm font-semibold"></span>
+				<span data-line class="text-[.8125rem] leading-[1.1875rem] text-muted-foreground"></span>
+			</span>
+		</label>
+	</template>
+}
+
+// CloudAccountList shows the stored keys — names, providers — and the one thing
+// about an account that can be changed rather than re-created.
 //
 // The S3 pair is editable in place because it is a second, optional credential
 // for one feature: making somebody delete the account to add one would mean
@@ -141,120 +106,44 @@ templ CloudAccountForm() {
 // key is not editable, for the opposite reason — it is what the account is, and
 // delete-and-add is what keeps its proof unskippable.
 templ CloudAccountList() {
-	@card.Card(card.Props{Class: "gap-0 py-0"}) {
-		@table.Table() {
-			@ui.TableHead([]string{"Name", "Provider", "Key", ""})
-			@table.Body(table.BodyProps{Attributes: templ.Attributes{"data-cloud-accounts": true}})
-		}
-	}
-	<div data-s3-form hidden>
-		@card.Card() {
-			@card.Header() {
-				@card.Title() {
-					S3 credentials for <span data-s3-account class="font-mono"></span>
-				}
-				@card.Description() {
-					The pair that reads the objects themselves. Guard only ever reads with it —
-					browsing is read-only — and it is proved against the storage before it is
-					stored, then sealed like everything else. Leave both blank to forget it.
-				}
-			}
-			@card.Content(card.ContentProps{Class: "space-y-4"}) {
-				<div class="grid gap-4 sm:grid-cols-2">
-					@field.Field() {
-						@field.Label(field.LabelProps{For: "s3-access"}) {
-							Access key ID
-						}
-						@input.Input(input.Props{
-							ID:         "s3-access",
-							Class:      "font-mono",
-							Attributes: templ.Attributes{"data-s3": "access", "autocomplete": "off"},
-						})
-					}
-					@field.Field() {
-						@field.Label(field.LabelProps{For: "s3-secret"}) {
-							Secret access key
-						}
-						@input.Input(input.Props{
-							ID:         "s3-secret",
-							Type:       "password",
-							Class:      "font-mono",
-							Attributes: templ.Attributes{"data-s3": "secret", "autocomplete": "off"},
-						})
-					}
-				</div>
-				<div class="flex flex-wrap items-center justify-end gap-3">
-					<span data-s3-status class="mr-auto text-sm text-muted-foreground empty:hidden"></span>
-					@button.Button(button.Props{
-						Variant:    button.VariantOutline,
-						Size:       button.SizeSm,
-						Attributes: templ.Attributes{"data-s3-cancel": true},
-					}) {
-						Cancel
-					}
-					@button.Button(button.Props{Size: button.SizeSm, Attributes: templ.Attributes{"data-s3-save": true}}) {
-						Save
-					}
-				</div>
-			}
-		}
-	</div>
-}
-
-// CloudImport lists the instances an account runs that no machine here is
-// watching yet, and declares one in a click.
-//
-// It is on the settings page rather than /cluster because importing is
-// declaring: the imported machine arrives paused, with an address guessed
-// from the instance's IP and no health path, which is a form to finish
-// rather than a machine to operate.
-//
-// Fetched on a press, never on the live tick. Behind this list is somebody's
-// API rate limit, not guard's SQLite.
-templ CloudImport() {
-	@card.Card() {
-		@card.Header() {
-			@card.Title() {
-				Import from a cloud account
-			}
-			@card.Description() {
-				Instances the account runs that nothing here watches yet.
-			}
-		}
-		@card.Content(card.ContentProps{Class: "space-y-4"}) {
-			<div class="flex flex-wrap items-end gap-3">
-				<label class="grid min-w-56 flex-1 gap-1.5 text-xs text-muted-foreground">
-					Account
-					<span class="relative flex items-center">
-						<select data-import-account class="cn-native-select text-sm text-foreground [&_option]:bg-popover [&_option]:text-popover-foreground"></select>
-						@ui.Chevron()
-					</span>
-				</label>
-				@button.Button(button.Props{
-					Variant:    button.VariantOutline,
-					Attributes: templ.Attributes{"data-import-refresh": true},
-				}) {
-					List instances
-				}
-			</div>
-			<div data-import-rows class="space-y-2"></div>
-			<p data-import-status class="text-sm text-muted-foreground empty:hidden"></p>
-		}
-	}
-	<template data-import-row-template>
-		<div data-import-row class="flex flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-2">
+	<section class="space-y-3">
+		<p data-cloud-account-status role="status" class="text-sm text-muted-foreground empty:hidden"></p>
+		<div data-cloud-accounts class="divide-y divide-border overflow-hidden rounded-xl border border-border empty:hidden"></div>
+		<div data-cloud-accounts-empty hidden>
+			@ui.Empty("No accounts yet. One key opens the registries, machines and buckets that account has.")
+		</div>
+	</section>
+	<template data-cloud-account-row>
+		<div data-account-row class="flex items-center gap-3 py-2.5 pr-2 pl-4">
+			<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-muted-foreground">
+				@ui.Icon("cloud", "size-5")
+			</span>
 			<div class="min-w-0 flex-1">
-				<p data-import-label class="truncate text-sm font-medium"></p>
-				<p data-import-meta class="truncate font-mono text-[.65rem] text-muted-foreground"></p>
+				<p class="flex min-w-0 items-center gap-2">
+					<span data-name class="truncate text-sm font-semibold"></span>
+					<span data-provider class="cn-badge cn-badge-variant-secondary inline-flex shrink-0 items-center"></span>
+				</p>
+				<p data-external class="truncate font-mono text-xs text-muted-foreground empty:hidden"></p>
+				<p data-line class="text-[.8125rem] leading-[1.1875rem] text-muted-foreground"></p>
 			</div>
-			<span data-import-watched class="cn-badge cn-badge-variant-secondary inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap empty:hidden"></span>
-			@button.Button(button.Props{
-				Variant:    button.VariantOutline,
-				Size:       button.SizeSm,
-				Attributes: templ.Attributes{"data-import-add": true},
-			}) {
-				Watch this
+			@rowMenu("More for this account") {
+				@menuItem("s3", "storage", "Add bucket keys", false)
+				@menuItem("remove", "trash", "Delete", true)
 			}
 		</div>
 	</template>
+	@Wizard(WizardProps{
+		SheetProps: SheetProps{Name: "account-s3", Title: "Bucket keys", Description: "The pair that reads the objects themselves. Guard only ever reads with it.", TitleAttributes: templ.Attributes{"data-s3-title": true}},
+		Submit:     "Check and save",
+	}) {
+		@WizardPanel(0, "space-y-5") {
+			@Labelled("s3-access", "Access key ID", "") {
+				@input.Input(input.Props{ID: "s3-access", Class: "font-mono", Attributes: templ.Attributes{"data-s3": "access", "autocomplete": "off", "spellcheck": "false", "data-wizard-focus": true}})
+			}
+			@Labelled("s3-secret", "Secret access key", "Tried against the storage before it is stored, then sealed like everything else.") {
+				@input.Input(input.Props{ID: "s3-secret", Type: "password", Class: "font-mono", Attributes: templ.Attributes{"data-s3": "secret", "autocomplete": "new-password"}})
+			}
+			<p data-s3-forget hidden class="text-sm text-muted-foreground">Leave both empty to forget the pair guard has now.</p>
+		}
+	}
 }

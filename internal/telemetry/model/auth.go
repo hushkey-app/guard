@@ -62,7 +62,14 @@ type Viewer struct {
 	Email   string `json:"email,omitempty"`
 	Name    string `json:"name,omitempty"`
 	Picture string `json:"picture,omitempty"`
+	// Role is their place on the members list, read per request like everything
+	// else about it. A page uses it to leave out what they could only be
+	// refused; the refusal itself is internal/auth's.
+	Role string `json:"role,omitempty"`
 }
+
+// IsAdmin reports whether this person may change things.
+func (v Viewer) IsAdmin() bool { return Member{Role: v.Role}.IsAdmin() }
 
 // SignedIn reports whether this request carries a session.
 func (v Viewer) SignedIn() bool { return v.Subject != "" }
@@ -80,22 +87,53 @@ func (v Viewer) Display() string {
 	return "Signed in"
 }
 
-// Initial is the one letter drawn in the avatar circle when there is no
-// picture.
-func (v Viewer) Initial() string {
-	for _, r := range v.Display() {
-		return strings.ToUpper(string(r))
+// Initials is what the avatar circle holds when there is no picture, which for
+// Apple is always: the first letters of the first and last name, or the first
+// letter of the address.
+func (v Viewer) Initials() string {
+	words := strings.Fields(v.Name)
+	if len(words) == 0 {
+		words = []string{strings.TrimSpace(v.Email)}
 	}
-	return "?"
+	first := func(word string) string {
+		for _, r := range word {
+			return strings.ToUpper(string(r))
+		}
+		return ""
+	}
+	out := first(words[0])
+	if len(words) > 1 {
+		out += first(words[len(words)-1])
+	}
+	if out == "" {
+		return "?"
+	}
+	return out
 }
 
-// The two roles. Everything a member can do, an admin can do; an admin can
-// also change who the members are, which is the only privilege guard has ever
-// needed to draw a line around.
+// The three roles. Everything a member can do, an admin can do, and an admin can
+// also change things: machines, deploys, secrets, and who else is invited.
+//
+// There is one super admin, and it is not a role anybody gives. It is the first
+// address in GUARD_ADMIN_EMAIL, so it is never a row in the members table: it
+// cannot be removed, changed or handed out from the members page, by anybody,
+// and naming somebody else is a setting only the super admin may change.
 const (
-	RoleAdmin  = "admin"
-	RoleMember = "member"
+	RoleSuperAdmin = "super_admin"
+	RoleAdmin      = "admin"
+	RoleMember     = "member"
 )
+
+// RoleLabel is a role the way a page says it.
+func RoleLabel(role string) string {
+	switch role {
+	case RoleSuperAdmin:
+		return "Super admin"
+	case RoleAdmin:
+		return "Admin"
+	}
+	return "Member"
+}
 
 // A Member is somebody allowed to sign in.
 //
@@ -112,19 +150,26 @@ type Member struct {
 	// visible without a column for it.
 	Name     string    `json:"name,omitempty"`
 	Provider string    `json:"provider,omitempty"`
+	Picture  string    `json:"picture,omitempty"`
 	AddedBy  string    `json:"added_by,omitempty"`
 	AddedAt  time.Time `json:"added_at"`
 	// LastSeen is nil for a member who has never signed in.
 	LastSeen *time.Time `json:"last_seen,omitempty"`
-	// Fixed marks the members that come from GUARD_ADMIN_EMAIL rather than
-	// from the table: always allowed, always admin, and not removable from the
-	// page. That is the lock on the door — an admin who removes every other
+	// Fixed marks the addresses that come from GUARD_ADMIN_EMAIL rather than
+	// from the table: always allowed, and not removable from the page. The
+	// first is the super admin and any after it are admins. That is the lock on
+	// the door — an admin who removes every other
 	// admin, including themselves, still cannot lock the owner out, and an
 	// empty database still has somebody who can sign in.
 	Fixed bool `json:"fixed,omitempty"`
 }
 
-func (m Member) IsAdmin() bool { return m.Role == RoleAdmin }
+// IsAdmin reports whether this member may change things, which the super admin
+// may as well.
+func (m Member) IsAdmin() bool { return m.Role == RoleAdmin || m.IsSuperAdmin() }
+
+// IsSuperAdmin reports whether this is the one address the instance belongs to.
+func (m Member) IsSuperAdmin() bool { return m.Role == RoleSuperAdmin }
 
 // Validate checks the address and the role. The address is parsed rather than
 // pattern-matched: a member row that no provider will ever match is a silent
@@ -142,6 +187,8 @@ func (m Member) Validate() error {
 	}
 	switch m.Role {
 	case RoleAdmin, RoleMember, "":
+	case RoleSuperAdmin:
+		return errors.New("there is one super admin, and it is named on Settings, Security rather than invited")
 	default:
 		return errors.New("a member is either an admin or a member")
 	}

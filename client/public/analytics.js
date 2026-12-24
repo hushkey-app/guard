@@ -14,6 +14,7 @@
 import { adminHeaders, el, muted, number, qs, qsa, relativeTime, request, text } from "./core.js";
 import { draw } from "./charts.js";
 import { ask } from "./cluster.js";
+import { sheetOpen } from "./sheet.js";
 import { ensure, forget, freshness, get, set } from "./store.js";
 
 // The window the strip and the grid are read over. Held here rather than read
@@ -36,7 +37,9 @@ function renderBands(health) {
   band("off", !health.enabled);
   band("install", health.enabled && !live);
   band("live", live);
-  if (health.enabled && !live) renderSnippet();
+  // Live or not: the How to use sheet carries the tag too, and it is on the
+  // live page that somebody opens it to add a second site.
+  if (health.enabled) renderSnippet();
 }
 
 // The origin is the tab's, never guard's own idea of it. Behind a proxy the
@@ -700,15 +703,15 @@ export async function refreshAnalytics() {
 // ---------------------------------------------------------------------------
 //
 // Two dialogs, and between them the two things the grid is made of: which
-// actions are columns, and what counts as one path. Both are checkbox overlays,
-// so they are present to every querySelector on this page whether or not
+// actions are columns, and what counts as one path. Both are sheets, so they are
+// present to every querySelector on this page whether or not
 // anybody has opened one — which is why nothing below draws without asking.
 // A closed panel that kept rebuilding its rows is a page that reads as slow for
 // a reason nothing on screen explains.
 const ACTIONS_PANEL = "analytics-actions";
 const RULES_PANEL = "analytics-rules";
 
-const panelOpen = (id) => Boolean(document.getElementById(id)?.checked);
+const panelOpen = sheetOpen;
 
 function actionRow(action, index, total) {
   const row = qs("[data-analytics-action-row-template]").content.firstElementChild.cloneNode(true);
@@ -741,7 +744,7 @@ function actionRow(action, index, total) {
 function actionGroup(title, lede, actions, whenEmpty) {
   const group = el("section", "space-y-2");
   group.append(
-    el("h3", "text-xs font-semibold uppercase tracking-[.16em] text-muted-foreground", title),
+    el("h3", "text-sm font-medium text-muted-foreground", title),
     el("p", `text-xs ${muted}`, lede),
   );
   if (!actions.length) {
@@ -1079,33 +1082,19 @@ document.addEventListener("input", (event) => {
 });
 
 document.addEventListener("change", (event) => {
-  // A dialog that was drawn while it was shut would open onto whatever was
-  // true the last time something else redrew it, so both are filled on the way
-  // open — and neither is touched while it is closed.
-  if (event.target.id === ACTIONS_PANEL && event.target.checked) {
-    renderActions();
-    refreshActions().catch(() => {});
-    return;
-  }
-  if (event.target.id === RULES_PANEL && event.target.checked) {
-    fillRules().catch(() => {});
-    return;
-  }
-
   const select = event.target.closest("[data-analytics-range]");
   if (!select) return;
   range = select.value;
   refreshAnalytics().catch(() => {});
 });
 
-// Escape shuts the overlay, which a checkbox does not do by itself. Not while a
-// <dialog> is up: the typed confirmation in front of a delete is the browser's
-// modal, it handles its own Escape, and closing the panel underneath it would
-// leave somebody agreeing to something they can no longer see.
-document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || qs("dialog[open]")) return;
-  for (const id of [ACTIONS_PANEL, RULES_PANEL]) {
-    const toggle = document.getElementById(id);
-    if (toggle?.checked) toggle.checked = false;
+// A dialog that was drawn while it was shut would open onto whatever was true
+// the last time something else redrew it, so both are filled on the way open —
+// and neither is touched while it is closed.
+document.addEventListener("guard:sheet", (event) => {
+  if (event.detail.name === ACTIONS_PANEL) {
+    renderActions();
+    refreshActions().catch(() => {});
   }
+  if (event.detail.name === RULES_PANEL) fillRules().catch(() => {});
 });

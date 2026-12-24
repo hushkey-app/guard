@@ -78,6 +78,24 @@ type PreviewRequest struct {
 
 func (p PreviewRequest) Validate() error { return p.Query.ValidateFor(p.Panel) }
 
+// FieldValuesQuery asks what a field has held.
+type FieldValuesQuery struct {
+	Field  string `query:"field"`
+	Signal string `query:"signal"`
+	Match  string `query:"match"`
+}
+
+func (q FieldValuesQuery) Validate() error {
+	if !model.ValidField(q.Field) {
+		return api.Invalid("field", "is not a field")
+	}
+	switch q.Signal {
+	case "", "logs", "traces", "metrics":
+		return nil
+	}
+	return api.Invalid("signal", "must be logs, traces or metrics")
+}
+
 // ViewDataQuery runs a saved view. Range, From and To override the window the
 // view was saved with, which is what lets one time picker drive every panel on
 // the dashboard without rewriting sixteen stored queries.
@@ -394,4 +412,14 @@ type PathRuleSet struct {
 type PathPreview struct {
 	Path   string `json:"path"`
 	Result string `json:"result"`
+}
+
+// Changes is one number per part of the dashboard, counted up whenever
+// something in it is written. A page compares them with the ones it saw last
+// and reads again only what moved.
+type Changes struct {
+	// Boot tells one run of the server from the next: the numbers start over
+	// with it, and may start over at the same ones.
+	Boot  string           `json:"boot"`
+	Areas map[string]int64 `json:"areas"`
 }

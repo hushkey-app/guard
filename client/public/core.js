@@ -61,8 +61,14 @@ export async function request(path, options = {}) {
     failure.correlationID = correlationID;
     throw failure;
   }
-  if (response.status === 204) return null;
-  return response.json();
+  const body = response.status === 204 ? null : await response.json();
+  // Something was written, so something on this page is out of date, and the page
+  // finds out now rather than at the next tick. A timer, so that whoever is
+  // waiting for this answer has put it on screen first.
+  if ((options.method || "GET") !== "GET" && path.startsWith("/api/")) {
+    setTimeout(() => document.dispatchEvent(new CustomEvent("guard:written")));
+  }
+  return body;
 }
 
 // Guard's write endpoints take one shared bearer token, kept in sessionStorage
@@ -87,6 +93,15 @@ export function svg(tag, attributes = {}) {
     if (value !== undefined && value !== null) node.setAttribute(key, value);
   }
   return node;
+}
+
+// The registry's "close" icon (client/ui/icons.go) for the chips drawn here,
+// where there is no template to clone. A ✕ typed as text is a different glyph,
+// and a different size, on every machine that draws it.
+export function cross(className) {
+  const mark = svg("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "aria-hidden": "true", class: className });
+  mark.append(svg("path", { d: "M6 6l12 12M18 6 6 18" }));
+  return mark;
 }
 
 // A number a panel has room for. Axis labels and stat values are read at a
@@ -182,6 +197,21 @@ export function relativeTime(value) {
   return `${Math.floor(seconds / 3600)}h ago`;
 }
 
+// When, the way a person would say it. relativeTime counts in hours
+// for ever, which is right for telemetry and reads "127h ago" for last week's
+// deploy or for whoever last signed in.
+export function ago(value) {
+  const at = new Date(value);
+  const minutes = Math.floor((Date.now() - at) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`;
+  const days = Math.floor(minutes / (24 * 60));
+  if (days === 1) return "yesterday";
+  if (days < 14) return `${days} days ago`;
+  return at.toLocaleDateString([], { day: "numeric", month: "short", ...(days > 300 ? { year: "numeric" } : {}) });
+}
+
 export function shortID(value) {
   return value ? `${value.slice(0, 12)}${value.length > 12 ? "…" : ""}` : "—";
 }
@@ -194,6 +224,21 @@ export function colourFor(key, index = 0) {
   let hash = 0;
   for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) | 0;
   return palette[Math.abs(hash) % palette.length];
+}
+
+// The colours of one chart's series. Two keys can hash to the same colour, and in
+// one chart that is two lines nobody can tell apart, so the second takes the next
+// one free. In name order, so it is the same two colours every time.
+export function coloursFor(keys) {
+  const colours = new Map();
+  const taken = new Set();
+  for (const key of [...new Set(keys)].sort()) {
+    let at = palette.indexOf(colourFor(key, 0));
+    for (let i = 0; taken.has(at) && i < palette.length; i++) at = (at + 1) % palette.length;
+    taken.add(at);
+    colours.set(key, palette[at]);
+  }
+  return colours;
 }
 
 // Nice round numbers for an axis, so gridlines land on 0, 25, 50 rather than

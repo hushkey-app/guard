@@ -15,6 +15,7 @@ import { adminHeaders, el, muted, qs, qsa, request, svg } from "./core.js";
 import { ensure } from "./store.js";
 import { ask } from "./cluster.js";
 import { can, cloudAccounts, cloudProviders } from "./cloud.js";
+import { askText, closeWizard, openWizard, submitLabel, wizard, wizardError } from "./wizard.js";
 
 const MASK = "••••••••••••••••";
 
@@ -264,7 +265,6 @@ async function loadFolder(more) {
   section.hidden = false;
   qs("[data-storage-rows]").hidden = true;
   qs("[data-storage-empty]").hidden = true;
-  qs("[data-storage-form]").hidden = true;
   browseStatus("");
   if (!more) { browse.rows = []; browse.cursor = ""; }
   renderBrowser(true);
@@ -341,7 +341,7 @@ function renderBrowser(loading) {
     : `${folders ? `${folders} folder${folders === 1 ? "" : "s"}` : ""}${folders && files ? " · " : ""}${files ? `${files} object${files === 1 ? "" : "s"}` : ""}` || "empty";
   renderPath();
   const more = qs("[data-browse-more]");
-  if (more) more.classList.toggle("hidden", !browse.cursor);
+  if (more) more.hidden = !browse.cursor;
 
   if (loading && !browse.rows.length) {
     body.replaceChildren(browseRow(4, "Reading the storage…"));
@@ -365,7 +365,7 @@ function renderPath() {
   if (!host) return;
   const crumbs = [];
   const crumb = (label, container, prefix, last) => {
-    const node = el("button", `cn-btn cn-btn-variant-ghost cn-btn-size-sm ${last ? "text-foreground" : "text-muted-foreground"}`, label);
+    const node = el("button", `cn-button inline-flex items-center justify-center cn-button-variant-ghost cn-button-size-sm ${last ? "text-foreground" : "text-muted-foreground"}`, label);
     node.type = "button";
     node.dataset.browseCrumb = prefix;
     node.dataset.browseCrumbContainer = container;
@@ -398,7 +398,7 @@ function parentRow() {
   const line = document.createElement("tr");
   line.className = "cn-table-row";
   const name = el("td", `${cellBase} font-medium`);
-  const open = el("button", "cn-btn cn-btn-variant-ghost cn-btn-size-sm px-0 font-medium text-foreground");
+  const open = el("button", "cn-button inline-flex items-center justify-center cn-button-variant-ghost cn-button-size-sm px-0 font-medium text-foreground");
   open.type = "button";
   open.dataset.browseUp = "1";
   open.append(label("up", "../", "font-mono"));
@@ -429,7 +429,7 @@ function objectRow(row) {
   if (row.kind === "object") {
     name.append(label("file", row.name, "truncate text-foreground"));
   } else {
-    const open = el("button", "cn-btn cn-btn-variant-ghost cn-btn-size-sm px-0 font-medium text-foreground");
+    const open = el("button", "cn-button inline-flex items-center justify-center cn-button-variant-ghost cn-button-size-sm px-0 font-medium text-foreground");
     open.type = "button";
     open.dataset.browseOpen = row.kind;
     open.dataset.browseName = row.kind === "container" ? row.container : row.prefix;
@@ -441,7 +441,7 @@ function objectRow(row) {
     row.modified ? new Date(row.modified).toLocaleString() : "—");
   const action = el("td", `${cellBase} text-right`);
   if (row.kind === "object") {
-    const get = el("button", "cn-btn cn-btn-variant-ghost cn-btn-size-sm text-muted-foreground", "Download");
+    const get = el("button", "cn-button inline-flex items-center justify-center cn-button-variant-ghost cn-button-size-sm text-muted-foreground", "Download");
     get.type = "button";
     get.dataset.browseDownload = row.key;
     action.append(get);
@@ -479,35 +479,36 @@ async function download(key) {
   }
 }
 
-// ---- the create form ----
+// ---- the create wizard ----
+
+// Why the first step cannot be left yet, or "". Every select says it too: an
+// empty dropdown reads as a page that failed to load, and one with a line in it
+// reads as an answer.
+let blockedBy = "";
+
+const fieldOf = (name) => qs(`[data-storage-${name}]`, qs('form[data-wizard="storage-new"]'));
 
 async function openForm() {
-  const form = qs("[data-storage-form]");
+  const form = openWizard("storage-new");
   if (!form) return;
-  form.hidden = false;
-  const select = qs("[data-storage-account]", form);
+  form.reset();
+  submitLabel("storage-new", "Create storage");
+  const select = fieldOf("account");
   // Only the accounts that can hold object storage at all. An account at a
   // provider with none is not an empty dropdown here; it is not on the page.
   const [all] = await Promise.all([cloudAccounts(), cloudProviders()]);
   const list = all.filter((account) => can(account, "storage"));
   if (!list.length) {
-    // Every select says why it is empty, and Create is refused. A form with
-    // three blank dropdowns and a live button is a form that fails on press
-    // and leaves the reader guessing which of the three was the problem.
-    placeholder(select, "No accounts with storage");
-    placeholder(qs("[data-storage-region]", form), "No account to ask");
-    placeholder(qs("[data-storage-tier]", form), "No account to ask");
-    creatable(false);
-    formStatus("Add a cloud account key under Settings → Cloud accounts first.");
+    placeholder(select, "No account with storage");
+    placeholder(fieldOf("new-region"), "No account to ask");
+    blockedBy = "Add an account under Settings, Cloud accounts first.";
+    wizardError("storage-new", blockedBy);
     return;
   }
   select.replaceChildren(...list.map((account) => new Option(account.name, String(account.id))));
   await fillRegions();
 }
 
-// placeholder leaves a select saying something rather than nothing. An empty
-// dropdown reads as a page that failed to load; a dropdown with one line in it
-// reads as an answer.
 function placeholder(select, message) {
   if (!select) return;
   const option = new Option(message, "");
@@ -516,139 +517,112 @@ function placeholder(select, message) {
   select.replaceChildren(option);
 }
 
-function creatable(allowed) {
-  const button = qs("[data-storage-create]");
-  if (button) button.disabled = !allowed;
-}
-
 async function fillRegions() {
-  const accountID = Number(qs("[data-storage-account]").value);
-  const select = qs("[data-storage-region]");
-  if (!accountID) {
-    placeholder(select, "Choose an account first");
-    placeholder(qs("[data-storage-tier]"), "Choose a region first");
-    creatable(false);
-    return;
-  }
+  const accountID = Number(fieldOf("account").value);
+  const select = fieldOf("new-region");
   placeholder(select, "Asking the provider…");
-  formStatus("Asking the provider where storage can live…");
+  blockedBy = "Still asking the provider where storage can live.";
+  wizardError("storage-new", "");
+  let answer;
   try {
     if (!options.has(accountID)) {
       options.set(accountID, await request(`/api/cloud/storage/options?account=${accountID}`, { headers: adminHeaders() }));
     }
-    const answer = options.get(accountID) || {};
-    const list = answer.regions || [];
-    if (!list.length) {
-      // The key answered and named nothing. That is the provider's answer,
-      // not a bug here, and saying so is the difference between "try another
-      // account" and "reload the page".
-      placeholder(select, "This account offers no regions");
-      placeholder(qs("[data-storage-tier]"), "No region to price");
-      creatable(false);
-      formStatus("The provider listed no object storage regions for this account.");
-      return;
-    }
-    select.replaceChildren(...list.map((region) => {
-      // A region that has stopped taking new subscriptions is listed and
-      // disabled rather than hidden: "where did Sydney go" is a worse
-      // question than "why is Sydney greyed out".
-      const label = region.hostname ? `${region.name} — ${region.hostname}` : region.name;
-      const option = new Option(label, region.id);
-      option.disabled = !region.available;
-      return option;
-    }));
-    // A select whose only options are disabled has no value, so the first one
-    // that can actually be ordered is the one to land on.
-    const first = [...select.options].find((option) => !option.disabled);
-    if (first) first.selected = true;
-    creatable(!!first);
-    formStatus("");
-    fillTiers();
-    fillClasses();
+    answer = options.get(accountID) || {};
   } catch (failure) {
-    // The key is refused, or the provider is down. Either way the selects say
-    // it rather than sitting blank under an error line nobody connects to them.
+    if (Number(fieldOf("account")?.value) !== accountID) return;
+    // The key is refused, or the provider is down. The select says it rather than
+    // sitting blank under an error line nobody connects to it.
     placeholder(select, "Could not read the regions");
-    placeholder(qs("[data-storage-tier]"), "Could not read the tiers");
-    creatable(false);
-    formStatus(failure.message);
+    blockedBy = failure.message;
+    wizardError("storage-new", blockedBy);
+    return;
   }
+  // Another account was picked while this one was being asked about.
+  if (Number(fieldOf("account")?.value) !== accountID) return;
+  const list = answer.regions || [];
+  select.replaceChildren(...list.map((region) => {
+    // A region that has stopped taking new subscriptions is listed and disabled
+    // rather than hidden: "where did Sydney go" is a worse question than "why is
+    // Sydney greyed out".
+    const label = region.hostname ? `${region.name} — ${region.hostname}` : region.name;
+    const option = new Option(label, region.id);
+    option.disabled = !region.available;
+    return option;
+  }));
+  // A select whose only options are disabled has no value, so the first one that
+  // can actually be ordered is the one to land on.
+  const first = [...select.options].find((option) => !option.disabled);
+  if (!first) {
+    // The key answered and named nothing. That is the provider's answer, not a
+    // bug here, and saying so is the difference between "try another account" and
+    // "reload the page".
+    if (!list.length) placeholder(select, "This account offers no regions");
+    blockedBy = "The provider lists nowhere this account can order storage.";
+    wizardError("storage-new", blockedBy);
+    return;
+  }
+  first.selected = true;
+  blockedBy = "";
+  fillTiers();
+  fillClasses();
 }
 
 // fillTiers prices the chosen region. A provider with one price everywhere —
 // R2 — has no tiers at all, and the field goes away rather than offering a
 // choice of one.
 function fillTiers() {
-  const accountID = Number(qs("[data-storage-account]").value);
-  const region = qs("[data-storage-region]").value;
-  const select = qs("[data-storage-tier]");
-  const field = qs("[data-storage-tier-field]");
-  const answer = options.get(accountID) || {};
-  const all = answer.tiers || [];
-  field.hidden = !all.length;
-  if (!all.length) {
-    select.replaceChildren(new Option("Default", ""));
-    return;
-  }
-  // A tier may be scoped to one region or offered everywhere.
+  const region = fieldOf("new-region").value;
+  const all = options.get(Number(fieldOf("account").value))?.tiers || [];
+  fieldOf("tier-field").hidden = !all.length;
+  // A tier may be scoped to one region or offered everywhere. Accounts older than
+  // tiers get one option and a create call without a tier, which is what the
+  // provider's own console does.
   const tiers = all.filter((tier) => !tier.region || tier.region === region);
-  if (!tiers.length) {
-    // Accounts older than tiers get one option and a create call without a
-    // tier, which is what the provider's own console does. It is selectable,
-    // unlike the placeholders above, because it is a real answer: this region
-    // has one price and the provider will pick it.
-    select.replaceChildren(new Option("Default", ""));
-    return;
-  }
-  select.replaceChildren(...tiers.map((tier) => {
-    const label = [tier.name || `Tier ${tier.id}`, tier.storage_gb ? `${tier.storage_gb} GB` : "", tier.price ? `$${tier.price}/mo` : ""]
-      .filter(Boolean).join(" · ");
-    return new Option(label, String(tier.id));
-  }));
+  fieldOf("tier").replaceChildren(...(tiers.length ? tiers.map((tier) => {
+    const label = [tier.name || `Tier ${tier.id}`, tier.storage_gb ? `${tier.storage_gb} GB` : "", tier.price ? `$${tier.price} a month` : ""]
+      .filter(Boolean).join(", ");
+    const option = new Option(label, String(tier.id));
+    option.dataset.price = tier.price || "";
+    return option;
+  }) : [new Option("Default", "")]));
 }
 
 // fillClasses offers the storage classes a provider charges by, where it has
 // more than one. Which class a bucket should be is a decision about the data
 // rather than about the bucket, so both are offered and neither is chosen.
 function fillClasses() {
-  const accountID = Number(qs("[data-storage-account]").value);
-  const answer = options.get(accountID) || {};
-  const classes = answer.classes || [];
-  const field = qs("[data-storage-class-field]");
-  const select = qs("[data-storage-class]");
-  field.hidden = classes.length < 2;
-  select.replaceChildren(...classes.map((name) => new Option(name, name)));
+  const classes = options.get(Number(fieldOf("account").value))?.classes || [];
+  fieldOf("class-field").hidden = classes.length < 2;
+  fieldOf("class").replaceChildren(...classes.map((name) => new Option(name, name)));
 }
 
-function formStatus(message) {
-  const note = qs("[data-storage-form-status]");
-  if (note) note.textContent = message || "";
+function sayCost() {
+  const price = fieldOf("tier").selectedOptions[0]?.dataset.price;
+  const account = fieldOf("account").selectedOptions[0]?.text;
+  fieldOf("cost").textContent = price
+    ? `${account} is billed $${price} a month from the moment the provider accepts this, until it is deleted.`
+    : `Whatever it holds is billed to ${account} from the moment the provider accepts this, until it is deleted.`;
 }
 
-async function create() {
-  const accountID = Number(qs("[data-storage-account]").value);
-  const region = qs("[data-storage-region]").value;
-  const tier = qs("[data-storage-tier]").value;
-  const storageClass = qs("[data-storage-class-field]").hidden ? "" : qs("[data-storage-class]").value;
-  const label = qs("[data-storage-label]").value.trim();
-  if (!label) { formStatus("A label is required."); return; }
-  // A region can legitimately be empty — R2's "nearest to first write" is a
-  // real choice — so only the account is required here.
-  if (!accountID) { formStatus("Choose an account first."); return; }
-  if (!await ask({
-    title: `Create ${label}?`,
-    body: "The provider bills this from the moment it is created, until it is deleted.",
-    confirm: "Create it",
-  })) return;
-  formStatus("Ordering…");
-  try {
+wizard("storage-new", {
+  enter(step) { if (step === 1) sayCost(); },
+  // A region can legitimately be empty — R2's "nearest to first write" is a real
+  // choice — so what stops this step is the provider's answer, not the value.
+  check(step) { return step === 0 ? blockedBy : ""; },
+  async submit() {
+    const accountID = Number(fieldOf("account").value);
     const made = await request("/api/cloud/storage", {
       method: "POST", headers: adminHeaders(),
-      body: JSON.stringify({ account_id: accountID, region, tier, class: storageClass, label }),
+      body: JSON.stringify({
+        account_id: accountID,
+        region: fieldOf("new-region").value,
+        tier: fieldOf("tier").value,
+        class: fieldOf("class-field").hidden ? "" : fieldOf("class").value,
+        label: fieldOf("label").value.trim(),
+      }),
     });
-    formStatus("");
-    qs("[data-storage-form]").hidden = true;
-    qs("[data-storage-label]").value = "";
+    closeWizard("storage-new");
     // Show what the provider just handed back rather than asking for the list
     // again. R2's listing is a second or two behind its own create, so a
     // refetch here would answer "nothing changed" about a bucket that exists —
@@ -662,16 +636,15 @@ async function create() {
     } else {
       await refreshStorage();
     }
-  } catch (failure) {
-    formStatus(failure.message);
-  }
-}
+  },
+});
 
 // ---- what the presses do ----
 
 document.addEventListener("change", (event) => {
-  if (event.target.closest("[data-storage-account]")) { fillRegions(); return; }
-  if (event.target.closest("[data-storage-region]")) { fillTiers(); fillClasses(); }
+  if (event.target.matches("[data-storage-account]")) { fillRegions(); return; }
+  if (event.target.matches("[data-storage-new-region]")) { fillTiers(); return; }
+  if (event.target.matches("[data-storage-tier]")) sayCost();
 });
 
 document.addEventListener("click", (event) => {
@@ -704,8 +677,6 @@ document.addEventListener("click", (event) => {
 
   if (event.target.closest("[data-storage-refresh]")) { refreshStorage(); return; }
   if (event.target.closest("[data-storage-new]")) { openForm(); return; }
-  if (event.target.closest("[data-storage-cancel]")) { qs("[data-storage-form]").hidden = true; return; }
-  if (event.target.closest("[data-storage-create]")) { create(); return; }
 
   const item = event.target.closest("[data-storage-id]");
   if (!item) return;
@@ -749,12 +720,12 @@ async function reveal(target, item) {
 
 async function rename(target, item) {
   const current = qs("[data-storage-name]", item).textContent;
-  const label = prompt("New label", current);
-  if (label === null || label.trim() === "" || label === current) return;
+  const label = await askText({ title: `Rename ${current}`, label: "Name", value: current, confirm: "Rename", missing: "Give the storage a name." });
+  if (!label || label === current) return;
   try {
     await request("/api/cloud/storage/label", {
       method: "PUT", headers: adminHeaders(),
-      body: JSON.stringify({ ...target, label: label.trim() }),
+      body: JSON.stringify({ ...target, label }),
     });
     await refreshStorage();
   } catch (failure) {

@@ -19,18 +19,21 @@ import (
 // nothing refetched.
 templ RegistryActions() {
 	@button.Button(button.Props{
+		Type:       button.TypeButton,
 		Variant:    button.VariantOutline,
 		Size:       button.SizeSm,
 		Attributes: templ.Attributes{"data-registry-refresh": true},
 	}) {
-		Refresh
+		@ui.Icon("refresh", "size-4")
+		@ActionLabel("Refresh")
 	}
 	@button.Button(button.Props{
+		Type:       button.TypeButton,
 		Size:       button.SizeSm,
-		Class:      "hidden",
-		Attributes: templ.Attributes{"data-registry-new": true},
+		Attributes: templ.Attributes{"hidden": true, "data-registry-new": true},
 	}) {
-		New registry
+		@ui.Icon("plus", "size-4")
+		@ActionLabel("New registry")
 	}
 }
 
@@ -40,7 +43,6 @@ templ RegistryExplorer() {
 		<div data-registry-toolbar>
 			<p data-registry-summary class="text-sm text-muted-foreground"></p>
 		</div>
-		@registryCreate()
 		<!-- A list, not a wall of cards — the same shape the cluster page
 		     settled on, and for the same reason: a registry is a line, and the
 		     figures line up down the column so the one that is nearly full is
@@ -48,7 +50,7 @@ templ RegistryExplorer() {
 		     rows are grouped by the account key they came from. -->
 		<section data-registry-overview class="space-y-8">
 			<p data-registry-empty class="hidden">
-				@ui.Empty("No registries yet. Add a provider API key under Settings → Cloud accounts.")
+				@ui.Empty("No registries yet. Add an account under Settings, Cloud accounts.")
 			</p>
 		</section>
 		<section data-registry-repos hidden class="space-y-3">
@@ -59,7 +61,8 @@ templ RegistryExplorer() {
 						Size:       button.SizeSm,
 						Attributes: templ.Attributes{"data-registry-back": "overview"},
 					}) {
-						← Registries
+						@ui.Icon("back", "size-4")
+						Registries
 					}
 					<h2 class="text-lg font-semibold tracking-tight">
 						<span data-repos-title></span>
@@ -69,8 +72,7 @@ templ RegistryExplorer() {
 				@button.Button(button.Props{
 					Variant:    button.VariantDestructive,
 					Size:       button.SizeSm,
-					Class:      "hidden",
-					Attributes: templ.Attributes{"data-batch-delete": "repos"},
+					Attributes: templ.Attributes{"hidden": true, "data-batch-delete": "repos"},
 				}) {
 					Delete selected
 				}
@@ -90,7 +92,8 @@ templ RegistryExplorer() {
 						Size:       button.SizeSm,
 						Attributes: templ.Attributes{"data-registry-back": "repos"},
 					}) {
-						← Repositories
+						@ui.Icon("back", "size-4")
+						Repositories
 					}
 					<h2 class="text-lg font-semibold tracking-tight">
 						<span data-tags-title class="font-mono text-base"></span>
@@ -107,8 +110,7 @@ templ RegistryExplorer() {
 					@button.Button(button.Props{
 						Variant:    button.VariantDestructive,
 						Size:       button.SizeSm,
-						Class:      "hidden",
-						Attributes: templ.Attributes{"data-batch-delete": "tags"},
+						Attributes: templ.Attributes{"hidden": true, "data-batch-delete": "tags"},
 					}) {
 						Delete selected
 					}
@@ -122,77 +124,47 @@ templ RegistryExplorer() {
 			}
 		</section>
 	</div>
+	@registryCreate()
+	@RegistryCleanup()
 }
 
-// registryCreate is the ordering form, folded away until asked for — the same
-// shape as the storage page's, and for the same reason: this is a page people
-// open to look at images far more often than to buy a registry, and the button
-// that bills should not be the one under the cursor.
+// registryCreate orders a registry. The same two steps as the storage page's, and
+// for the same reason: it spends money, so the last step says what it will cost
+// and there is no second question after it.
 //
 // It is only offered for accounts whose provider can actually create one.
 // Cloudflare's registry comes with the account and cannot be ordered, so a
 // Cloudflare account is never in this select.
 templ registryCreate() {
-	<div data-registry-form hidden>
-		@card.Card() {
-			@card.Header() {
-				@card.Title() {
-					New container registry
-				}
-				@card.Description() {
-					Billed from the moment the provider accepts it, until it is deleted.
-				}
+	@Wizard(WizardProps{
+		SheetProps: SheetProps{Name: "registry-new", Title: "New container registry"},
+		Steps: []WizardStep{
+			{"Where", "Which account pays for it, and where the images live."},
+			{"What", "What to call it, who may pull from it, and what it costs."},
+		},
+		Submit: "Create registry",
+	}) {
+		@WizardPanel(0, "space-y-5") {
+			@Labelled("registry-account", "Account", "") {
+				@NativeSelect("registry-account", templ.Attributes{"data-registry-account": true, "data-wizard-focus": true})
 			}
-			@card.Content(card.ContentProps{Class: "space-y-4"}) {
-				<div class="grid gap-4 sm:grid-cols-3">
-					<label class="grid gap-1.5 text-xs text-muted-foreground">
-						Account
-						<span class="relative flex items-center">
-							<select data-registry-account class="cn-native-select text-sm text-foreground [&_option]:bg-popover [&_option]:text-popover-foreground"></select>
-							@ui.Chevron()
-						</span>
-					</label>
-					<label class="grid gap-1.5 text-xs text-muted-foreground">
-						Region
-						<span class="relative flex items-center">
-							<select data-registry-region class="cn-native-select text-sm text-foreground [&_option]:bg-popover [&_option]:text-popover-foreground"></select>
-							@ui.Chevron()
-						</span>
-					</label>
-					<label data-registry-plan-field class="grid gap-1.5 text-xs text-muted-foreground">
-						Plan
-						<span class="relative flex items-center">
-							<select data-registry-plan class="cn-native-select text-sm text-foreground [&_option]:bg-popover [&_option]:text-popover-foreground"></select>
-							@ui.Chevron()
-						</span>
-					</label>
-				</div>
-				<div class="grid gap-4 sm:grid-cols-2">
-					<label class="grid gap-1.5 text-xs text-muted-foreground">
-						Name
-						<input data-registry-label maxlength="64" autocomplete="off" placeholder="hushkey" class="cn-input h-9 text-sm"/>
-					</label>
-					<label class="flex items-end gap-2 text-xs text-muted-foreground">
-						<input data-registry-public type="checkbox" class="cn-checkbox size-4"/>
-						<span class="pb-1.5">Public — anybody can pull from it without a credential</span>
-					</label>
-				</div>
-				<div class="flex flex-wrap items-center justify-end gap-3">
-					<span data-registry-form-status class="mr-auto text-sm text-muted-foreground empty:hidden"></span>
-					@button.Button(button.Props{
-						Variant:    button.VariantOutline,
-						Size:       button.SizeSm,
-						Attributes: templ.Attributes{"data-registry-cancel": true},
-					}) {
-						Cancel
-					}
-					@button.Button(button.Props{Size: button.SizeSm, Attributes: templ.Attributes{"data-registry-create": true}}) {
-						Create
-					}
-				</div>
+			@Labelled("registry-region", "Region", "Read from the provider now, so what is listed is what can be ordered.") {
+				@NativeSelect("registry-region", templ.Attributes{"data-registry-region": true})
 			}
 		}
-	</div>
+		@WizardPanel(1, "space-y-5") {
+			@Labelled("registry-label", "Name", "It becomes part of every image's address.") {
+				@input.Input(input.Props{ID: "registry-label", Required: true, Placeholder: "acme", Class: "font-mono", Attributes: templ.Attributes{"data-registry-label": true, "maxlength": "64", "autocomplete": "off", "spellcheck": "false", "data-wizard-focus": true, "data-invalid": "Give the registry a name."}})
+			}
+			<div data-registry-plan-field>
+				@Labelled("registry-plan", "Plan", "") {
+					@NativeSelect("registry-plan", templ.Attributes{"data-registry-plan": true})
+				}
+			</div>
+			@Tick(TickProps{Title: "Public", Line: "Anybody can pull from it without a credential.", Attributes: templ.Attributes{"data-registry-public": true}})
+			<p data-registry-cost class="rounded-lg border border-border bg-raised px-4 py-3 text-sm"></p>
+		}
+	}
 }
 
 // selectableHead is a table header whose first column is a select-all box —
@@ -205,7 +177,7 @@ templ selectableHead(scope, label string, columns []string) {
 				<input type="checkbox" data-select-all={ scope } aria-label={ label } class="size-4 cursor-pointer align-middle accent-primary"/>
 			}
 			for _, column := range columns {
-				@table.Head(table.HeadProps{Class: "text-xs font-medium uppercase tracking-wider text-muted-foreground"}) {
+				@table.Head() {
 					{ column }
 				}
 			}

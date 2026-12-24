@@ -68,7 +68,7 @@ func Page() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\"></head><body class=\"grid min-h-screen place-items-center bg-background p-6 font-sans text-foreground antialiased\"><main class=\"w-full max-w-sm\"><div class=\"rounded-xl border border-border bg-card p-8 text-card-foreground shadow-2xl\"><div class=\"flex flex-col items-center text-center\"><div class=\"grid size-11 place-items-center rounded-xl bg-primary text-lg font-black text-primary-foreground\">G</div><h1 class=\"mt-4 text-xl font-semibold tracking-tight\">Sign in to Guard</h1><p class=\"mt-2 text-sm text-muted-foreground\">This instance is private. Members sign in with the account their address belongs to.</p></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "\"></head><body class=\"grid min-h-screen place-items-center bg-background p-6 font-sans text-foreground antialiased\"><main class=\"w-full max-w-sm\"><div class=\"rounded-xl border border-border bg-card p-8 text-card-foreground shadow-2xl\"><div class=\"flex flex-col items-center text-center\"><div class=\"grid size-11 place-items-center rounded-xl bg-primary text-lg font-black text-primary-foreground\">G</div><h1 class=\"mt-4 text-xl font-semibold tracking-tight\">Sign in to Guard</h1><p class=\"mt-2 text-sm text-muted-foreground\">This instance is private. Sign in with the account that was invited.</p></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -137,7 +137,7 @@ func Page() templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</div><p class=\"mt-6 text-center text-xs leading-relaxed text-muted-foreground\">Signing in proves who you are. Whether you get in is decided by the members list — ask an admin to add your address if this is your first time.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</div><p class=\"mt-6 text-center text-xs leading-relaxed text-muted-foreground\">Only people who have been invited get in. If that is not you yet, ask whoever runs this instance.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

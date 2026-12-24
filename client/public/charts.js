@@ -13,8 +13,9 @@
 // computed at runtime goes in an inline style, never in a class name — Tailwind
 // only emits classes it can see as literal strings.
 
-import { axisTimeText, colourFor, compact, duration, el, niceScale, number, palette, svg, text, withUnit } from "./core.js";
+import { axisTimeText, colourFor, coloursFor, compact, duration, el, niceScale, number, palette, svg, text, withUnit } from "./core.js";
 
+// The map's canvas, and what a chart falls back on when its box has no size yet.
 const WIDTH = 960;
 const HEIGHT = 320;
 const PAD = { left: 56, right: 16, top: 14, bottom: 28 };
@@ -63,13 +64,20 @@ function note(message) {
 // ---------------------------------------------------------------------------
 
 function plot(host, description) {
+  // The canvas is as wide as the box, so an 11px label is 11px in a third of the
+  // page as well as across all of it. On one fixed canvas it was 960 units
+  // squeezed into 350 pixels, and its labels were four. The height follows the
+  // width and never the box: a card is as tall as its chart, and a chart as tall
+  // as its card would only ever grow.
+  const width = Math.max(300, Math.min(1600, Math.round(host.clientWidth) || WIDTH));
+  const height = Math.round(Math.max(224, Math.min(400, width / 3)));
   // No preserveAspectRatio override: the viewBox keeps its ratio and the
   // drawing scales to fit. Stretching it to the host would be closer to a
   // "fills the box" ideal and would also turn every circle into an ellipse and
   // every label into condensed type, which is a worse trade than some unused
   // vertical space.
   const root = svg("svg", {
-    viewBox: `0 0 ${WIDTH} ${HEIGHT}`,
+    viewBox: `0 0 ${width} ${height}`,
     class: "h-full w-full overflow-visible",
     role: "img",
     "aria-label": description,
@@ -78,11 +86,11 @@ function plot(host, description) {
   return {
     root,
     left: PAD.left,
-    right: WIDTH - PAD.right,
+    right: width - PAD.right,
     top: PAD.top,
-    bottom: HEIGHT - PAD.bottom,
-    get width() { return WIDTH - PAD.left - PAD.right; },
-    get height() { return HEIGHT - PAD.top - PAD.bottom; },
+    bottom: height - PAD.bottom,
+    width: width - PAD.left - PAD.right,
+    height: height - PAD.top - PAD.bottom,
   };
 }
 
@@ -90,7 +98,7 @@ function label(x, y, value, anchor = "middle", extra = "") {
   const node = svg("text", {
     x, y,
     "text-anchor": anchor,
-    class: `fill-muted-foreground text-[11px] ${extra}`,
+    class: `fill-muted-foreground text-xs ${extra}`,
     style: "font-size:11px",
   });
   node.appendChild(text(value));
@@ -118,7 +126,8 @@ function yAxis(area, scale, format = compact) {
 function xTimeAxis(area, minX, maxX) {
   const nodes = [];
   const span = maxX - minX;
-  const count = 4;
+  // As many as there is room to read. A time takes about sixty pixels.
+  const count = Math.max(1, Math.min(4, Math.floor(area.width / 90)));
   for (let i = 0; i <= count; i++) {
     const value = minX + (span * i) / count;
     const x = area.left + (area.width * i) / count;
@@ -160,6 +169,10 @@ function showTip(event, datum) {
   hint.textContent = datum.hint || "";
   hint.classList.toggle("hidden", !datum.hint);
   layer.classList.remove("hidden");
+  // An open sheet is in the browser's top layer, above everything whatever its
+  // z-index. A chart drawn in one takes the tooltip in there with it.
+  const home = event.target.closest?.("dialog[open]") || document.body;
+  if (layer.parentNode !== home) home.appendChild(layer);
   moveTip(event);
 }
 
@@ -232,7 +245,8 @@ function bucketSelection(at, step, series) {
 // grouped, in a stable order, with one colour each.
 function seriesFrom(frame) {
   const keys = frame.series?.length ? frame.series : [...new Set(frame.rows.map((row) => row[1]))];
-  const byKey = new Map(keys.map((key, index) => [key, { key, index, colour: colourFor(key, index), points: [] }]));
+  const colours = coloursFor(keys);
+  const byKey = new Map(keys.map((key, index) => [key, { key, index, colour: colours.get(key), points: [] }]));
   for (const [time, key, value] of frame.rows) {
     const series = byKey.get(key);
     if (series) series.points.push({ x: new Date(time).getTime(), y: value });
@@ -439,12 +453,14 @@ function renderBar(host, frame, options = {}) {
   const total = rows.reduce((sum, row) => sum + row[1], 0) || 1;
   const area = plot(host, "Bar chart");
   const rowHeight = Math.min(30, (area.height + PAD.bottom) / rows.length);
-  const labelWidth = 150;
+  const labelWidth = Math.min(150, Math.round(area.right * 0.4));
+  // Room for the longest bar's own figure after the end of it.
+  const longest = area.right - labelWidth - 44;
 
   rows.forEach(([category, value], index) => {
     const top = area.top + index * rowHeight;
-    const width = Math.max(2, ((value / max) * (area.width + PAD.left - labelWidth)));
-    area.root.appendChild(label(labelWidth - 8, top + rowHeight / 2 + 4, truncate(String(category), 22), "end"));
+    const width = Math.max(2, (value / max) * longest);
+    area.root.appendChild(label(labelWidth - 8, top + rowHeight / 2 + 4, truncate(String(category), Math.floor((labelWidth - 12) / 6.2)), "end"));
     // The hit area is the whole row, not just the drawn bar: a category with
     // two events has a bar four pixels wide, and that is exactly the row
     // someone wants to click.
@@ -475,10 +491,11 @@ function renderPie(host, frame, options = {}) {
   const outer = 130;
   const inner = 70; // A donut: the hole is where the total goes.
   let angle = -Math.PI / 2;
+  const colours = coloursFor(rows.map(([category]) => String(category)));
 
-  rows.forEach(([category, value], index) => {
+  rows.forEach(([category, value]) => {
     const sweep = (value / total) * Math.PI * 2;
-    const colour = colourFor(String(category), index);
+    const colour = colours.get(String(category));
     root.appendChild(mark(svg("path", {
       d: arc(centre, centre, inner, outer, angle, angle + sweep),
       fill: colour,
@@ -497,7 +514,7 @@ function renderPie(host, frame, options = {}) {
   const caption = svg("text", { x: centre, y: centre + 18, "text-anchor": "middle", class: "fill-muted-foreground", style: "font-size:11px" });
   caption.appendChild(text("total"));
   root.append(totalNode, caption);
-  return rows.map(([category], index) => ({ colour: colourFor(String(category), index), label: String(category) }));
+  return rows.map(([category]) => ({ colour: colours.get(String(category)), label: String(category) }));
 }
 
 function arc(cx, cy, inner, outer, from, to) {
@@ -798,11 +815,12 @@ function renderScatter(host, frame, options = {}, connect = false) {
   }
 
   const labels = [...new Set(points.map((point) => point.label))];
+  const colours = coloursFor(labels);
   if (connect) {
     for (const key of labels) {
       const line = points.filter((point) => point.label === key).sort((a, b) => a.x - b.x);
       area.root.appendChild(svg("polyline", {
-        fill: "none", stroke: colourFor(key, labels.indexOf(key)), "stroke-width": 1.5, opacity: 0.7,
+        fill: "none", stroke: colours.get(key), "stroke-width": 1.5, opacity: 0.7,
         "vector-effect": "non-scaling-stroke",
         points: line.map((point) => `${x(point.x)},${y(point.y)}`).join(" "),
       }));
@@ -812,7 +830,7 @@ function renderScatter(host, frame, options = {}, connect = false) {
     // One dot is one event, so it opens that event rather than a list of them.
     area.root.appendChild(mark(svg("circle", {
       cx: x(point.x), cy: y(point.y), r: 3.5,
-      fill: colourFor(point.label, labels.indexOf(point.label)),
+      fill: colours.get(point.label),
       opacity: 0.75,
     }), {
       title: point.label || "Event",
@@ -823,7 +841,7 @@ function renderScatter(host, frame, options = {}, connect = false) {
       eventId: point.id,
     }, options));
   }
-  return labels.filter(Boolean).map((key, index) => ({ colour: colourFor(key, index), label: key }));
+  return labels.filter(Boolean).map((key) => ({ colour: colours.get(key), label: key }));
 }
 
 // ---------------------------------------------------------------------------
@@ -1118,39 +1136,58 @@ const renderers = {
 // counting events, it is distributing a value, and saying otherwise would
 // describe a chart nobody is looking at.
 export function describe(query = {}, panel = "") {
+  // Two filters say what is being looked at rather than which part of it, and
+  // are written as the thing itself.
+  const metric = query.signal === "metrics" ? (query.filters || []).find((filter) => filter.field === "name" && filter.op === "eq") : null;
+  const servers = (query.filters || []).find((filter) => filter.field === "kind" && filter.op === "eq" && filter.value === "SERVER");
+  const counted = servers ? "requests" : { traces: "steps of requests", logs: "log lines", metrics: "readings" }[query.signal] || "events";
+  const value = metric ? metric.value : query.value === "duration_ms" ? `how long ${servers ? "requests" : "it"} took` : fieldLabel(query.value);
+
   const parts = [];
-  const value = fieldLabel(query.value);
   switch (panel) {
     case "histogram":
     case "heatmap":
-      parts.push(`distribution of ${value}`);
+      parts.push(`Spread of ${value}`);
       break;
     case "candlestick":
-      parts.push(`${value} open, high, low and close`);
+      parts.push(`Open, high, low and close of ${value}`);
       break;
     case "box":
-      parts.push(`${value} spread`);
+      parts.push(`Range of ${value}`);
       break;
     case "scatter":
     case "trend":
-      parts.push(`${value} against ${fieldLabel(query.x)}`);
+      parts.push(`${value} against ${fieldLabel(query.x || "timestamp")}`);
       break;
     case "waterfall":
-      parts.push(query.trace_id ? "one trace" : `the ${query.order === "slowest" ? "slowest" : "most recent"} trace`);
+      parts.push(query.trace_id ? "One request" : `The ${query.order === "slowest" ? "slowest" : "most recent"} request`);
       break;
     default: {
       const agg = query.agg || "count";
-      parts.push(agg === "count" ? "count of events" : `${agg} of ${value}`);
+      const named = { sum: "Total", avg: "Average", min: "Smallest", max: "Largest", p50: "Middle (p50)" }[agg] || agg;
+      parts.push(agg === "count" ? `Number of ${counted}` : `${named} of ${value}`);
     }
   }
-  if (query.signal) parts.push(`in ${query.signal}`);
   if (query.group_by && panel !== "waterfall") parts.push(`by ${fieldLabel(query.group_by)}`);
-  if (query.range && query.range !== "all") parts.push(`over the last ${query.range}`);
-  if (query.range === "all") parts.push("over everything retained");
-  if (query.filters?.length) parts.push(`· ${query.filters.length} filter${query.filters.length > 1 ? "s" : ""}`);
-  return parts.join(" ");
+  let said = parts.join(" ");
+  said = said[0].toUpperCase() + said.slice(1);
+  // Two conditions fit on a card. More of them than that are counted.
+  const rest = (query.filters || []).filter((filter) => filter !== metric && filter !== servers);
+  if (rest.length > 2) said += `, ${rest.length} conditions`;
+  else if (rest.length) said += `, where ${rest.map(condition).join(" and ")}`;
+  if (query.range === "all") said += ", all that is kept";
+  else if (query.range) said += `, last ${query.range}`;
+  return said;
+}
+
+const opWords = { eq: "is", ne: "is not", contains: "contains", prefix: "starts with", gt: "is over", gte: "is at least", lt: "is under", lte: "is at most", exists: "is there", missing: "is missing" };
+
+function condition(filter) {
+  const name = filter.field === "severity" ? "status" : fieldLabel(filter.field);
+  return [name, opWords[filter.op] || filter.op, ...(filter.op === "exists" || filter.op === "missing" ? [] : [filter.value])].join(" ");
 }
 
 export function fieldLabel(ref = "") {
+  if (ref === "message_shape") return "message";
   return ref.startsWith("attr:") ? ref.slice(5) : ref.replace(/_/g, " ");
 }

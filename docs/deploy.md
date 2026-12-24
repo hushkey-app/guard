@@ -61,22 +61,11 @@ tag is how a fleet is rolled back — and a working tree differs from every
 release by construction, so without that check the card would live permanently
 in every checkout's sidebar.
 
-### The framework checkout
+### The framework
 
-`go.mod` still carries `replace github.com/mirairoad/howl-go => ../howl-go`, and
-that is not stale: the published `v0.1.0` of the framework predates `core/api`,
-`core/state`, `core/console` and `core/mw`, which guard imports. So the workflow
-checks howl-go out beside guard and the replace resolves.
-
-**The ref must contain them.** `main` did not when this was written — the four
-packages live on a branch — and a workflow pointed at a tree without them fails
-with "no required module provides package", which is what it looks like when
-the framework's code has not left somebody's laptop. `HOWL_REF` at the top of
-the workflow is the one line to change.
-
-When howl-go publishes a tag containing those packages, delete the second
-checkout and the replace together — that also unblocks
-`go install github.com/hushkey-app/guard@latest`, which the replace refuses.
+`go.mod` pins howl-go to a commit and has no `replace`, so the workflow's second
+checkout — howl-go beside guard, at `HOWL_REF` — is no longer what the build uses.
+It is left over from when a `replace` pointed at it, and can be deleted.
 
 ## A new box
 

@@ -7,9 +7,10 @@ you already have (a Slack hook, an n8n flow, a handler that reads `message`),
 and what guard owes that relay is the facts, not an SDK that breaks when Slack
 moves.
 
-Three things raise events, and all three go through the same module
+Everything that raises an event goes through the same module
 (`internal/notify`): a scheduled command that has stopped succeeding, a rule
-about a machine, and — next — a saved view. One delivery path means one place
+about a machine, a saved view, a deploy that stopped, and a registry that cannot
+be kept under its plan. One delivery path means one place
 to fix a token format, and one list of destinations to point everything at.
 
 ## Destinations
@@ -34,7 +35,8 @@ trailing space looks exactly like a quiet week otherwise.
 
 Deleting a destination deletes the rules pointing at it. A rule with nowhere to
 send is worse than no rule: it evaluates, decides something is wrong, and tells
-no one, while the page still lists it.
+no one, while the page still lists it. A registry's clean-up is the exception: it
+has work to do whether or not anybody is told, so it carries on and tells nobody.
 
 ## Rules
 
@@ -72,7 +74,7 @@ the old one's silence.
 ## Panels that watch themselves
 
 A saved view can carry a rule, edited in the **Alert** section at the bottom of
-the builder drawer — beside the query rather than on a rules page, because the
+the panel builder — beside the query rather than on a rules page, because the
 query above *is* the rule's question and describing it twice is how a chart and
 its alert end up disagreeing.
 
@@ -105,6 +107,16 @@ firing, so the next pass either re-fires against the new line or sends the
 resolved event. The alternative — forgetting everything — closes an incident
 silently at the far end, and leaves somebody's on-call board with a row that
 never clears. The machine rules behave the same way.
+
+## A registry that will not stay under its plan
+
+The clean-up on `/registries` ([cloud.md](cloud.md)) names a destination of its
+own and raises one event, `registry.full`, in three cases: everything its rules
+allow to go is not enough, the clean-up has failed on every try, or the registry
+is at 95 percent and the provider has not given the space back yet. It repeats
+every six hours while that is true and sends `resolved` when it is over. An
+ordinary clean-up is not an event. It is in the registry's history, and nobody
+needs waking for it.
 
 ## The payload
 

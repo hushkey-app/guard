@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hushkey-app/guard/internal/remote"
 	"github.com/hushkey-app/guard/internal/telemetry/model"
@@ -120,6 +121,30 @@ func TestAFailedSampleIsStoredAsOne(t *testing.T) {
 	if stats := collector.SampleNode(context.Background(), 1); stats.Error != "timed out" {
 		t.Fatalf("a timeout was recorded as %q", stats.Error)
 	}
+}
+
+// A machine somebody just gave a login to is read at once, whatever its cadence
+// says, and again shortly after: CPU is the difference between two readings.
+// Only once, or a machine whose counters stand still would be asked forever.
+func TestAMachineSomebodyIsWaitingForIsReadNow(t *testing.T) {
+	store := &fakeStatsStore{
+		login: remote.Login{User: "root", Address: "10.0.0.4:22"},
+		nodes: []model.Node{{ID: 1, Enabled: true, StatsIntervalSeconds: 3600, Stats: &model.HostStats{At: time.Now(), Error: "refused"}}},
+	}
+	collector := &Collector{Store: store, Runner: &fakeSampler{output: sample}}
+	round := func(samples int, soonest time.Duration, when string) {
+		t.Helper()
+		wait := collector.Round(context.Background())
+		if store.recordCalls != samples || wait > soonest || wait < soonest-time.Second {
+			t.Fatalf("%s: %d samples and the next pass in %s, want %d and %s", when, store.recordCalls, wait, samples, soonest)
+		}
+	}
+	round(0, statsIdle, "not due")
+	collector.Wake(1)
+	round(1, secondSample, "asked for")
+	round(1, secondSample, "too early for the second")
+	collector.soon[1] = visit{at: time.Now(), second: true}
+	round(2, statsIdle, "the second")
 }
 
 // The loop samples what is due and leaves alone what is not — including every

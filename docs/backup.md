@@ -26,14 +26,15 @@ whole feature. A table in it travels; a table not in it never does.
 | Configuration | `config` |
 | Access | `auth_members` |
 | Alerts | `webhooks`, `cluster_monitors` |
-| Cloud | `provider_accounts` |
+| Cloud | `provider_accounts`, `registry_retention` |
 | Cluster | `cluster_nodes`, `cluster_actions`, `cluster_assignments`, `cluster_snapshots`, `cluster_env`, `cluster_env_state` |
 | Views | `views` |
 | Secrets | `secret_workspaces`, `secret_envs`, `secrets`, `secret_keys` |
+| Assistant | `assistant`, `agent_keys` |
 
 And what is deliberately left behind: `events`, `event_totals`, `event_instances`,
 `metadata`, `cluster_checks`, `cluster_runs`, `cluster_stats`,
-`cluster_monitor_state`, `secret_reads`, `auth_sessions`, `auth_states`.
+`cluster_monitor_state`, `registry_sweeps`, `secret_reads`, `assistant_usage`, `auth_sessions`, `auth_states`.
 
 The first four are the telemetry and its counters — the part that grows without
 bound and the part the next minute of ingest reproduces. The rest is history and
@@ -117,7 +118,8 @@ What that means in practice:
 ## What a restore resets on purpose
 
 **Alert state is cleared** — `cluster_monitor_state` is emptied and the view
-alerts' firing columns are zeroed. What a rule has already told a receiver is
+alerts' firing columns are zeroed, along with when a registry's clean-up last
+told somebody. What a rule has already told a receiver is
 about the machines this instance was watching a moment ago, not the ones it is
 watching now. Starting from "nothing has been reported" means the next pass
 fires on what it can actually measure, and no receiver is closed out of an
@@ -130,7 +132,7 @@ does, which is guard exiting and its supervisor bringing it back.
 
 **Open sessions are untouched**, because `auth_sessions` is not in the
 catalogue. Restoring a members list can still lock somebody out on their next
-request; `GUARD_ADMIN_EMAIL` is the way back, as it always is.
+request; the super admin (`GUARD_ADMIN_EMAIL`) is the way back, as they always are.
 
 ## The file
 

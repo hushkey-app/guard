@@ -2,6 +2,7 @@ package cluster
 
 import (
 	"github.com/hushkey-app/guard/internal/telemetry/model"
+	"github.com/hushkey-app/guard/server/apis/fleet"
 	"github.com/hushkey-app/guard/server/apis/store"
 	"github.com/mirairoad/howl-go/core/api"
 )
@@ -15,6 +16,21 @@ import (
 var Topology = api.Define(api.Spec[api.None, api.None, model.ClusterTopology]{
 	Name: "Cluster Topology",
 	Handler: func(r *api.Request[api.None, api.None]) (model.ClusterTopology, error) {
-		return store.Get().ClusterTopology()
+		topology, err := store.Get().ClusterTopology()
+		if err != nil {
+			return model.ClusterTopology{}, err
+		}
+		// Copied before it is written on. The store hands every caller the same
+		// map for half a minute, machines and all.
+		groups := make([]model.ClusterGroup, len(topology.Groups))
+		copy(groups, topology.Groups)
+		for at := range groups {
+			if groups[at].Node != nil {
+				node := fleet.Attach(*groups[at].Node)
+				groups[at].Node = &node
+			}
+		}
+		topology.Groups = groups
+		return topology, nil
 	},
 })

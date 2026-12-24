@@ -44,11 +44,11 @@ func Note(title string) templ.Component {
 			templ_7745c5c3_Var1 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<details class=\"group/note\"><summary class=\"flex w-fit cursor-pointer list-none items-center gap-2 rounded-md py-1 pr-2 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<details class=\"group/note\"><summary class=\"flex w-fit cursor-pointer list-none items-center gap-2 rounded-md py-1 pr-2 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = Icon("info", "size-3.5 shrink-0 opacity-70").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = Icon("info", "size-4 shrink-0").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -69,11 +69,11 @@ func Note(title string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = Icon("chevron", "size-3 shrink-0 opacity-60 transition-transform duration-150 group-open/note:rotate-180 motion-reduce:transition-none").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = Icon("chevron", "size-4 shrink-0 transition-transform duration-150 group-open/note:rotate-180 motion-reduce:transition-none").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "</summary><!-- Indented under the summary and hung off a hairline, so an open note\n\t\t     reads as belonging to the row that opened it rather than as the page\n\t\t     resuming. --><div class=\"mt-2 ml-[.4rem] border-l border-border pl-4 text-xs leading-relaxed text-muted-foreground [&_code]:font-mono [&_code]:text-[.7rem] [&_code]:text-foreground [&>p+p]:mt-2\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "</summary><!-- Indented under the summary and hung off a hairline, so an open note\n\t\t     reads as belonging to the row that opened it rather than as the page\n\t\t     resuming. --><div class=\"mt-2 ml-2 max-w-3xl border-l border-border pl-4 text-sm leading-6 text-muted-foreground [&_code]:font-mono [&_code]:text-xs [&_code]:text-foreground [&>p+p]:mt-2\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

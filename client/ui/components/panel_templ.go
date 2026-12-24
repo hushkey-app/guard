@@ -13,6 +13,7 @@ import (
 	"github.com/axadrn/shadcn-templ/v2/components/button"
 	"github.com/axadrn/shadcn-templ/v2/components/card"
 	"github.com/axadrn/shadcn-templ/v2/components/empty"
+	"github.com/hushkey-app/guard/client/ui"
 )
 
 // Grid is the dashboard. Twelve columns on a wide screen, one on a narrow one,
@@ -109,7 +110,7 @@ func GridEmpty() templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "◫")
+					templ_7745c5c3_Err = ui.Icon("views", "size-4").Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -119,7 +120,7 @@ func GridEmpty() templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, " ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, " ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -135,7 +136,7 @@ func GridEmpty() templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "No panels yet")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "No panels yet")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -145,7 +146,7 @@ func GridEmpty() templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, " ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, " ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -161,7 +162,7 @@ func GridEmpty() templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "A panel is a saved question — filter some telemetry, group it, pick how to draw it.")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "A panel is a question you want kept: how busy, how slow, how many errors. Pick a ready-made one, or start with a set.")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -177,7 +178,7 @@ func GridEmpty() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, " ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, " ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -193,7 +194,7 @@ func GridEmpty() templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<div class=\"flex flex-wrap items-center justify-center gap-2\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<div class=\"flex flex-wrap items-center justify-center gap-2\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -209,7 +210,7 @@ func GridEmpty() templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "Build the first panel")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "Choose a panel")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -231,7 +232,7 @@ func GridEmpty() templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "Add one of each")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<span data-label>Add a starting set</span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -240,12 +241,12 @@ func GridEmpty() templ.Component {
 				templ_7745c5c3_Err = button.Button(button.Props{
 					Variant:    button.VariantOutline,
 					Size:       button.SizeSm,
-					Attributes: templ.Attributes{"data-views-samples": true},
+					Attributes: templ.Attributes{"data-recipes-starters": true},
 				}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var10), templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -261,7 +262,7 @@ func GridEmpty() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "</div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -301,7 +302,7 @@ func PanelTemplate() templ.Component {
 			templ_7745c5c3_Var11 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<template data-panel-template><article data-panel class=\"min-w-0\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<template data-panel-template><article data-panel class=\"min-w-0\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -341,7 +342,7 @@ func PanelTemplate() templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<span data-panel-title>Panel</span>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<span data-panel-title>Panel</span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -351,7 +352,7 @@ func PanelTemplate() templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, " ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, " ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -367,7 +368,7 @@ func PanelTemplate() templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<span data-panel-meta></span>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<span data-panel-meta></span>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -377,7 +378,7 @@ func PanelTemplate() templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, " ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, " ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -393,7 +394,7 @@ func PanelTemplate() templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "<div class=\"flex items-center gap-1\"><!-- draggable sits on the handle, not on the card:\n\t\t\t\t\t\t\t     a whole panel that drags from anywhere cannot\n\t\t\t\t\t\t\t     also be a panel you select text in. The button\n\t\t\t\t\t\t\t     is real so it can be tabbed to and moved with\n\t\t\t\t\t\t\t     the arrow keys — a handle that only answers to\n\t\t\t\t\t\t\t     a mouse is a layout keyboard users cannot\n\t\t\t\t\t\t\t     change. -->")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<div class=\"flex items-center gap-1\"><!-- draggable sits on the handle, not on the card:\n\t\t\t\t\t\t\t     a whole panel that drags from anywhere cannot\n\t\t\t\t\t\t\t     also be a panel you select text in. The button\n\t\t\t\t\t\t\t     is real so it can be tabbed to and moved with\n\t\t\t\t\t\t\t     the arrow keys — a handle that only answers to\n\t\t\t\t\t\t\t     a mouse is a layout keyboard users cannot\n\t\t\t\t\t\t\t     change. -->")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -482,7 +483,7 @@ func PanelTemplate() templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "</div>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "</div>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -498,7 +499,7 @@ func PanelTemplate() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, " ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, " ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -514,7 +515,7 @@ func PanelTemplate() templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<div data-panel-body class=\"min-h-0 flex-1\"></div><div data-panel-legend class=\"flex flex-wrap gap-x-4 gap-y-1\"></div><p data-panel-notes class=\"text-xs text-muted-foreground empty:hidden\"></p><p data-panel-error class=\"text-xs text-destructive empty:hidden\"></p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<div data-panel-body class=\"min-h-0 flex-1\"></div><div data-panel-legend class=\"flex flex-wrap gap-x-4 gap-y-1\"></div><p data-panel-notes class=\"text-xs text-muted-foreground empty:hidden\"></p><p data-panel-error class=\"text-xs text-destructive empty:hidden\"></p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -530,7 +531,7 @@ func PanelTemplate() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "</article></template>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "</article></template>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -567,7 +568,7 @@ func PanelBodies() templ.Component {
 			templ_7745c5c3_Var21 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<template data-panel-body-template=\"chart\"><div data-chart class=\"h-full min-h-56 w-full\"></div></template><template data-panel-body-template=\"stat\"><div class=\"flex h-full flex-col justify-center py-2\"><p data-stat-value class=\"text-4xl font-semibold tabular-nums tracking-tight\">—</p><p class=\"mt-2 flex items-center gap-2 text-xs\"><span data-stat-delta class=\"font-medium tabular-nums\"></span> <span data-stat-caption class=\"text-muted-foreground\"></span></p><div data-stat-spark class=\"mt-3 h-10 w-full\"></div></div></template><template data-panel-body-template=\"bar_gauge\"><div class=\"flex h-full flex-col justify-center gap-3 py-2\"><div class=\"flex items-baseline justify-between gap-3\"><span data-stat-value class=\"text-3xl font-semibold tabular-nums\">—</span> <span data-gauge-max class=\"font-mono text-xs text-muted-foreground\"></span></div><div class=\"h-3 w-full overflow-hidden rounded-full bg-muted\"><div data-gauge-fill class=\"h-full rounded-full bg-primary transition-[width] duration-300\" style=\"width:0%\"></div></div><p data-stat-caption class=\"text-xs text-muted-foreground\"></p></div></template><template data-panel-body-template=\"gauge\"><div class=\"flex h-full flex-col items-center justify-center py-2\"><svg viewBox=\"0 0 120 72\" class=\"w-full max-w-56\" role=\"img\" aria-label=\"Gauge\"><!-- Two arcs on the same path: the track, and the value drawn\n\t\t\t\t     over it by shortening its dash. --><path d=\"M10 66 A 50 50 0 0 1 110 66\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"10\" stroke-linecap=\"round\" class=\"text-muted\"></path> <path data-gauge-arc d=\"M10 66 A 50 50 0 0 1 110 66\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"10\" stroke-linecap=\"round\" class=\"text-primary transition-[stroke-dashoffset] duration-300\" stroke-dasharray=\"157\" stroke-dashoffset=\"157\"></path></svg><p data-stat-value class=\"-mt-4 text-3xl font-semibold tabular-nums\">—</p><p data-stat-caption class=\"mt-1 text-xs text-muted-foreground\"></p></div></template><template data-panel-body-template=\"waterfall\"><div class=\"flex h-full min-h-56 flex-col gap-2\"><div class=\"flex flex-wrap items-center gap-2 text-xs text-muted-foreground\"><span data-trace-id class=\"font-mono\"></span> <span data-trace-duration class=\"font-medium text-foreground\"></span> <span data-trace-services></span></div><div data-waterfall class=\"min-h-0 flex-1 overflow-y-auto\"></div></div></template>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "<template data-panel-body-template=\"chart\"><div data-chart class=\"h-full min-h-56 w-full\"></div></template><template data-panel-body-template=\"stat\"><div class=\"flex h-full flex-col justify-center py-2\"><p data-stat-value class=\"text-4xl font-semibold tabular-nums tracking-tight\">—</p><p class=\"mt-2 flex items-center gap-2 text-xs\"><span data-stat-delta class=\"font-medium tabular-nums\"></span> <span data-stat-caption class=\"text-muted-foreground\"></span></p><div data-stat-spark class=\"mt-3 h-10 w-full\"></div></div></template><template data-panel-body-template=\"bar_gauge\"><div class=\"flex h-full flex-col justify-center gap-3 py-2\"><div class=\"flex items-baseline justify-between gap-3\"><span data-stat-value class=\"text-3xl font-semibold tabular-nums\">—</span> <span data-gauge-max class=\"font-mono text-xs text-muted-foreground\"></span></div><div class=\"h-3 w-full overflow-hidden rounded-full bg-muted\"><div data-gauge-fill class=\"h-full rounded-full bg-primary transition-[width] duration-300\" style=\"width:0%\"></div></div><p data-stat-caption class=\"text-xs text-muted-foreground\"></p></div></template><template data-panel-body-template=\"gauge\"><div class=\"flex h-full flex-col items-center justify-center py-2\"><svg viewBox=\"0 0 120 72\" class=\"w-full max-w-56\" role=\"img\" aria-label=\"Gauge\"><!-- Two arcs on the same path: the track, and the value drawn\n\t\t\t\t     over it by shortening its dash. --><path d=\"M10 66 A 50 50 0 0 1 110 66\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"10\" stroke-linecap=\"round\" class=\"text-muted\"></path> <path data-gauge-arc d=\"M10 66 A 50 50 0 0 1 110 66\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"10\" stroke-linecap=\"round\" class=\"text-primary transition-[stroke-dashoffset] duration-300\" stroke-dasharray=\"157\" stroke-dashoffset=\"157\"></path></svg><p data-stat-value class=\"-mt-4 text-3xl font-semibold tabular-nums\">—</p><p data-stat-caption class=\"mt-1 text-xs text-muted-foreground\"></p></div></template><template data-panel-body-template=\"waterfall\"><div class=\"flex h-full min-h-56 flex-col gap-2\"><div class=\"flex flex-wrap items-center gap-2 text-xs text-muted-foreground\"><span data-trace-id class=\"font-mono\"></span> <span data-trace-duration class=\"font-medium text-foreground\"></span> <span data-trace-services></span></div><div data-waterfall class=\"min-h-0 flex-1 overflow-y-auto\"></div></div></template>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -606,7 +607,7 @@ func Tooltip() templ.Component {
 			templ_7745c5c3_Var22 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<div data-chart-tooltip class=\"pointer-events-none fixed left-0 top-0 z-[60] hidden min-w-44 max-w-72 rounded-lg border border-border bg-popover/95 p-3 text-xs text-popover-foreground shadow-xl backdrop-blur-sm\" role=\"tooltip\" aria-hidden=\"true\"><p data-tooltip-title class=\"mb-1.5 truncate font-medium\"></p><div data-tooltip-rows class=\"space-y-1\"></div><p data-tooltip-hint class=\"mt-2 hidden border-t border-border pt-1.5 text-[.65rem] text-muted-foreground\"></p></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<div data-chart-tooltip class=\"pointer-events-none fixed left-0 top-0 z-[60] hidden min-w-44 max-w-72 rounded-lg border border-border bg-popover/95 p-3 text-xs text-popover-foreground shadow-xl backdrop-blur-sm\" role=\"tooltip\" aria-hidden=\"true\"><p data-tooltip-title class=\"mb-1.5 truncate font-medium\"></p><div data-tooltip-rows class=\"space-y-1\"></div><p data-tooltip-hint class=\"mt-2 hidden border-t border-border pt-1.5 text-xs text-muted-foreground\"></p></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -637,7 +638,7 @@ func DrillRow() templ.Component {
 			templ_7745c5c3_Var23 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<template data-drill-row-template><button type=\"button\" data-drill-row class=\"flex w-full items-center gap-3 border-b border-border px-1 py-2 text-left hover:bg-accent/60 focus:bg-accent focus:outline-none\"><span data-drill-time class=\"shrink-0 font-mono text-[.65rem] text-muted-foreground\"></span> <span data-drill-badge class=\"cn-badge inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap\"></span> <span data-drill-text class=\"min-w-0 flex-1 truncate text-xs\"></span> <span data-drill-value class=\"shrink-0 font-mono text-[.65rem] tabular-nums text-muted-foreground\"></span></button></template>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 25, "<template data-drill-row-template><button type=\"button\" data-drill-row class=\"flex w-full items-center gap-3 border-b border-border px-1 py-2 text-left hover:bg-accent/60 focus:bg-accent focus:outline-none\"><span data-drill-time class=\"shrink-0 font-mono text-xs text-muted-foreground\"></span> <span data-drill-badge class=\"cn-badge inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap\"></span> <span data-drill-text class=\"min-w-0 flex-1 truncate text-xs\"></span> <span data-drill-value class=\"shrink-0 font-mono text-xs tabular-nums text-muted-foreground\"></span></button></template>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -668,33 +669,33 @@ func LegendSwatch(colour, label string) templ.Component {
 			templ_7745c5c3_Var24 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "<span class=\"inline-flex items-center gap-2 text-xs text-muted-foreground\"><span class=\"size-2 shrink-0 rounded-full\" style=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, "<span class=\"inline-flex items-center gap-2 text-xs text-muted-foreground\"><span class=\"size-2 shrink-0 rounded-full\" style=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var25 string
 		templ_7745c5c3_Var25, templ_7745c5c3_Err = templruntime.SanitizeStyleAttributeValues("background:" + colour)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `client/ui/components/panel.templ`, Line: 221, Col: 75}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `client/ui/components/panel.templ`, Line: 222, Col: 75}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var25))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "\"></span> <span class=\"truncate\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "\"></span> <span class=\"truncate\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var26 string
 		templ_7745c5c3_Var26, templ_7745c5c3_Err = templ.JoinStringErrs(label)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `client/ui/components/panel.templ`, Line: 222, Col: 32}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `client/ui/components/panel.templ`, Line: 223, Col: 32}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var26))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "</span></span>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "</span></span>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -727,7 +728,7 @@ func SpanRow() templ.Component {
 			templ_7745c5c3_Var27 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "<template data-span-row-template><div data-span class=\"group flex items-center gap-2 rounded-md px-1 py-[3px] hover:bg-accent/60\"><div data-span-label class=\"flex min-w-0 shrink-0 items-center gap-1.5\" style=\"width:38%\"><span data-span-indent class=\"shrink-0\"></span> <span data-span-dot class=\"size-1.5 shrink-0 rounded-full\"></span> <span data-span-name class=\"truncate text-xs\"></span> <span data-span-service class=\"shrink-0 truncate font-mono text-[.6rem] text-muted-foreground\"></span></div><div class=\"relative h-4 min-w-0 flex-1 rounded-sm bg-muted/40\"><div data-span-bar class=\"absolute inset-y-0 rounded-sm\" style=\"left:0%;width:100%\"></div></div><span data-span-duration class=\"w-16 shrink-0 text-right font-mono text-[.65rem] tabular-nums text-muted-foreground\"></span></div></template>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "<template data-span-row-template><div data-span class=\"group flex items-center gap-2 rounded-md px-1 py-[3px] hover:bg-accent/60\"><div data-span-label class=\"flex min-w-0 shrink-0 items-center gap-1.5\" style=\"width:38%\"><span data-span-indent class=\"shrink-0\"></span> <span data-span-dot class=\"size-1.5 shrink-0 rounded-full\"></span> <span data-span-name class=\"truncate text-xs\"></span> <span data-span-service class=\"shrink-0 truncate font-mono text-xs text-muted-foreground\"></span></div><div class=\"relative h-4 min-w-0 flex-1 rounded-sm bg-muted/40\"><div data-span-bar class=\"absolute inset-y-0 rounded-sm\" style=\"left:0%;width:100%\"></div></div><span data-span-duration class=\"w-16 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground\"></span></div></template>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -759,7 +760,7 @@ func LogCard() templ.Component {
 			templ_7745c5c3_Var28 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<template data-log-inline-template><tr data-log-inline class=\"bg-muted/10\"><td colspan=\"4\" class=\"p-0\"><div class=\"w-full px-2 py-4 sm:px-3\"><div class=\"mb-3 flex items-start justify-between gap-4\"><div class=\"min-w-0\"><p class=\"text-sm font-semibold\">Trace timeline</p><p data-log-trace-id class=\"truncate font-mono text-xs text-muted-foreground\"></p></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "<template data-log-inline-template><tr data-log-inline class=\"bg-muted/10\"><td colspan=\"4\" class=\"p-0\"><div class=\"w-full px-2 py-4 sm:px-3\"><div class=\"mb-3 flex items-start justify-between gap-4\"><div class=\"min-w-0\"><p class=\"text-sm font-semibold\">Trace timeline</p><p data-log-trace-id class=\"truncate font-mono text-xs text-muted-foreground\"></p></div><div class=\"flex shrink-0 items-center gap-2\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -775,7 +776,7 @@ func LogCard() templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "— ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "— ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -785,7 +786,11 @@ func LogCard() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "</div><p data-log-trace-services class=\"mb-2 text-xs text-muted-foreground\"></p><div data-log-waterfall class=\"max-h-[28rem] overflow-y-auto\"><p class=\"py-6 text-center text-sm text-muted-foreground\">Loading trace timeline…</p></div></div></td></tr></template>")
+		templ_7745c5c3_Err = AskAbout("Ask about this", templ.Attributes{"data-log-ask": true}).Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "</div></div><p data-log-trace-services class=\"mb-2 text-xs text-muted-foreground\"></p><div data-log-waterfall class=\"max-h-[28rem] overflow-y-auto\"><p class=\"py-6 text-center text-sm text-muted-foreground\">Loading trace timeline…</p></div></div></td></tr></template>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -817,7 +822,7 @@ func TraceCard() templ.Component {
 			templ_7745c5c3_Var30 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<template data-trace-inline-template><tr data-trace-inline class=\"bg-muted/10\"><td colspan=\"7\" class=\"p-0\"><div class=\"w-full px-2 py-4 sm:px-3\"><div class=\"mb-3 flex items-start justify-between gap-4\"><div class=\"min-w-0\"><p class=\"text-sm font-semibold\">Trace timeline</p><p data-trace-id class=\"truncate font-mono text-xs text-muted-foreground\"></p></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "<template data-trace-inline-template><tr data-trace-inline class=\"bg-muted/10\"><td colspan=\"7\" class=\"p-0\"><div class=\"w-full px-2 py-4 sm:px-3\"><div class=\"mb-3 flex items-start justify-between gap-4\"><div class=\"min-w-0\"><p class=\"text-sm font-semibold\">Trace timeline</p><p data-trace-id class=\"truncate font-mono text-xs text-muted-foreground\"></p></div><div class=\"flex shrink-0 items-center gap-2\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -833,7 +838,7 @@ func TraceCard() templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "— ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "— ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -843,7 +848,11 @@ func TraceCard() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "</div><p data-trace-services class=\"mb-2 text-xs text-muted-foreground\"></p><div data-waterfall class=\"max-h-[28rem] overflow-y-auto\"><p class=\"py-6 text-center text-sm text-muted-foreground\">Loading timeline…</p></div></div></td></tr></template>")
+		templ_7745c5c3_Err = AskAbout("Ask about this", templ.Attributes{"data-trace-ask": true}).Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "</div></div><p data-trace-services class=\"mb-2 text-xs text-muted-foreground\"></p><div data-waterfall class=\"max-h-[28rem] overflow-y-auto\"><p class=\"py-6 text-center text-sm text-muted-foreground\">Loading timeline…</p></div></div></td></tr></template>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -875,30 +884,30 @@ func DetailDrawer(scope string, overlay bool) templ.Component {
 			templ_7745c5c3_Var32 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "<div data-detail-shell data-detail-scope=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "<div data-detail-shell data-detail-scope=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var33 string
 		templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.ResolveAttributeValue(scope)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `client/ui/components/panel.templ`, Line: 297, Col: 49}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `client/ui/components/panel.templ`, Line: 308, Col: 49}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var33)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "\" class=\"absolute inset-0 z-20\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 37, "\" class=\"absolute inset-0 z-20\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if overlay {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "<button type=\"button\" data-detail-close aria-label=\"Close details\" class=\"absolute inset-0 bg-black/60 transition-opacity\"></button>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "<button type=\"button\" data-detail-close aria-label=\"Close details\" class=\"absolute inset-0 bg-scrim/60 transition-opacity\"></button>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "<aside data-detail-panel class=\"pointer-events-auto absolute inset-y-0 right-0 flex w-full max-w-xl flex-col border-l border-border bg-card text-card-foreground shadow-2xl transition-transform duration-200\"><div class=\"flex items-center justify-between gap-4 border-b border-border p-5\"><div class=\"min-w-0\"><p data-detail-eyebrow class=\"text-xs font-semibold uppercase tracking-[.18em] text-primary\">Telemetry detail</p><h2 data-detail-title class=\"mt-1 truncate text-xl font-semibold\">Event</h2></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "<aside data-detail-panel class=\"pointer-events-auto absolute inset-y-2 right-2 flex w-[min(36rem,calc(100%-1rem))] flex-col overflow-hidden rounded-2xl border border-border bg-background text-foreground shadow-2xl transition-transform duration-200 [--card:var(--background)]\"><div class=\"flex items-start justify-between gap-4 px-4 pt-5 pb-4 sm:px-6 sm:pt-6\"><div class=\"min-w-0\"><h2 data-detail-title class=\"truncate text-[1.375rem] leading-7 font-bold tracking-tight\">Event</h2><p data-detail-eyebrow class=\"mt-1 text-sm text-muted-foreground\">Telemetry detail</p></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -914,7 +923,7 @@ func DetailDrawer(scope string, overlay bool) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "✕")
+			templ_7745c5c3_Err = ui.Icon("close", "size-5").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -923,12 +932,31 @@ func DetailDrawer(scope string, overlay bool) templ.Component {
 		templ_7745c5c3_Err = button.Button(button.Props{
 			Variant:    button.VariantGhost,
 			Size:       button.SizeIconSm,
+			Class:      "-mt-1 -mr-1 shrink-0 text-muted-foreground",
 			Attributes: templ.Attributes{"data-detail-close": true, "aria-label": "Close details"},
 		}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var34), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</div><div data-detail-content class=\"flex-1 space-y-6 overflow-y-auto p-5\"></div><div data-detail-footer hidden class=\"border-t border-border p-4\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 40, "</div><div data-detail-content class=\"flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 pb-6 sm:px-6\"></div>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		if scope == "global" {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "<div class=\"px-4 pb-3 empty:hidden sm:px-6\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = AskAbout("Ask about this", templ.Attributes{"data-detail-ask": true}).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</div>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "<div data-detail-footer hidden class=\"border-t border-rule px-4 py-3 sm:px-6\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -944,7 +972,11 @@ func DetailDrawer(scope string, overlay bool) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, "← Back to the list")
+			templ_7745c5c3_Err = ui.Icon("back", "size-4").Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, " Back to the list")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -959,7 +991,7 @@ func DetailDrawer(scope string, overlay bool) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "</div></aside></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "</div></aside></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -988,7 +1020,7 @@ func iconGrip() templ.Component {
 			templ_7745c5c3_Var36 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" aria-hidden=\"true\" fill=\"currentColor\"><circle cx=\"9\" cy=\"6\" r=\"1.6\"></circle> <circle cx=\"15\" cy=\"6\" r=\"1.6\"></circle> <circle cx=\"9\" cy=\"12\" r=\"1.6\"></circle> <circle cx=\"15\" cy=\"12\" r=\"1.6\"></circle> <circle cx=\"9\" cy=\"18\" r=\"1.6\"></circle> <circle cx=\"15\" cy=\"18\" r=\"1.6\"></circle></svg>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" aria-hidden=\"true\" fill=\"currentColor\"><circle cx=\"9\" cy=\"6\" r=\"1.6\"></circle> <circle cx=\"15\" cy=\"6\" r=\"1.6\"></circle> <circle cx=\"9\" cy=\"12\" r=\"1.6\"></circle> <circle cx=\"15\" cy=\"12\" r=\"1.6\"></circle> <circle cx=\"9\" cy=\"18\" r=\"1.6\"></circle> <circle cx=\"15\" cy=\"18\" r=\"1.6\"></circle></svg>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1017,7 +1049,7 @@ func iconPencil() templ.Component {
 			templ_7745c5c3_Var37 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 46, "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 20h9\"></path> <path d=\"M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z\"></path></svg>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 20h9\"></path> <path d=\"M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z\"></path></svg>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1046,7 +1078,7 @@ func iconTrash() templ.Component {
 			templ_7745c5c3_Var38 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 6h18\"></path> <path d=\"M8 6V4h8v2\"></path> <path d=\"M19 6l-1 14H6L5 6\"></path></svg>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 6h18\"></path> <path d=\"M8 6V4h8v2\"></path> <path d=\"M19 6l-1 14H6L5 6\"></path></svg>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

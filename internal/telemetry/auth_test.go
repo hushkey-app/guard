@@ -134,14 +134,14 @@ func TestMembersList(t *testing.T) {
 		t.Fatalf("promoted = %#v", promoted)
 	}
 
-	if err := store.MarkMemberSeen("bo@example.com", model.ProviderApple, "Bo Chen"); err != nil {
+	if err := store.MarkMemberSeen("bo@example.com", model.ProviderApple, "Bo Chen", "https://pictures.test/bo"); err != nil {
 		t.Fatal(err)
 	}
 	member, err = store.Member("bo@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if member.LastSeen == nil || member.Name != "Bo Chen" || member.Provider != model.ProviderApple {
+	if member.LastSeen == nil || member.Name != "Bo Chen" || member.Provider != model.ProviderApple || member.Picture == "" {
 		t.Fatalf("after signing in = %#v", member)
 	}
 

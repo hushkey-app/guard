@@ -18,6 +18,7 @@
   --radius-md: calc(var(--radius) * .8);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 2);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -38,6 +39,21 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  --color-raised: var(--raised);
+  --color-faint-foreground: var(--faint-foreground);
+  --color-rule: var(--rule);
+  --color-line: var(--line);
+  --color-line-idle: var(--line-idle);
+  --color-wait: var(--wait);
+  --color-wait-text: var(--wait-text);
+  --color-wait-bg: var(--wait-bg);
+  --color-success-bg: var(--success-bg);
+  --color-success-ink: var(--success-ink);
+  --color-destructive-bg: var(--destructive-bg);
+  --color-destructive-ink: var(--destructive-ink);
+  --color-nav-current: var(--nav-current);
+  --color-nav-current-foreground: var(--nav-current-foreground);
+  --color-scrim: var(--scrim);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -64,60 +80,244 @@
   --color-selection-foreground: var(--selection-foreground);
 }
 
+/* Inter, the variable face: one file for every weight, self-hosted because a
+ * telemetry box is often a machine with no way out to a font CDN — and because a
+ * dashboard that tells a third party when it is opened is not one guard ships.
+ * Latin first; the extended half is fetched only by a page that has such a
+ * letter in it. SIL Open Font License, beside the files. */
+@font-face {
+  font-family: "Inter Variable";
+  src: url("fonts/InterVariable-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Inter Variable";
+  src: url("fonts/InterVariable-latin-ext.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-0130, U+0132-0151, U+0154-017F, U+0218-021B;
+}
+
 /* Guard is a dark-only tool that people leave open next to a terminal. The
  * `dark` class on <html> is what shadcn's dark: variants key off; the tokens
- * themselves are unconditional so there is one theme to reason about. */
+ * themselves are unconditional so there is one theme to reason about.
+ *
+ * The palette is Factory's dark one, value for value, so the two applications
+ * read as one product. Every colour says one thing and is named for its job:
+ *
+ *   sidebar      the frame: the window the page's sheet stands in
+ *   background   the sheet, which is the page
+ *   raised       a quiet surface lifted from it
+ *   accent       a hovered row, a quiet fill
+ *   border       a hairline; rule is a fainter one
+ *   input        the edge of something pressed or typed into (3:1 on the sheet)
+ *   primary      the one action on a screen
+ *   line         progress and the focus ring; line-idle the part not reached
+ *   wait         amber, and it means exactly one thing: this waits on you
+ *
+ * `success` stays a green of its own rather than the brand's colour, so a
+ * machine that is up reads as up and not as branded. */
 :root {
-  --guard-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --guard-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-  --radius: .625rem;
-  --background: oklch(.145 0 0);
-  --foreground: oklch(.985 0 0);
-  --card: oklch(.205 0 0);
-  --card-foreground: oklch(.985 0 0);
-  --popover: oklch(.205 0 0);
-  --popover-foreground: oklch(.985 0 0);
-  /* Purple, and only purple: `success` keeps the green this used to be, so a
-   * machine that is up still reads as up rather than as branded. */
-  --primary: oklch(.68 .19 300);
-  --primary-foreground: oklch(.15 .03 300);
-  --secondary: oklch(.269 0 0);
-  --secondary-foreground: oklch(.985 0 0);
-  --muted: oklch(.269 0 0);
-  --muted-foreground: oklch(.708 0 0);
-  --accent: oklch(.32 .045 300);
-  --accent-foreground: oklch(.985 0 0);
-  --destructive: oklch(.704 .191 22.216);
-  --destructive-foreground: oklch(.985 0 0);
-  --success: oklch(.72 .16 160);
-  --success-foreground: oklch(.15 .02 160);
-  --warning: oklch(.79 .16 78);
-  --warning-foreground: oklch(.18 .04 78);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(.68 .19 300);
-  --chart-1: oklch(.72 .16 160);
-  --chart-2: oklch(.68 .16 200);
-  --chart-3: oklch(.62 .16 250);
-  --chart-4: oklch(.72 .16 90);
-  --chart-5: oklch(.68 .16 30);
-  --sidebar: oklch(.18 0 0);
-  --sidebar-foreground: oklch(.985 0 0);
+  --guard-font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --guard-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --radius: .5rem;
+  --background: oklch(21.45% .0221 301.2); /* #1b1722 */
+  --foreground: oklch(96.74% .0082 301.36); /* #f5f3f9 */
+  --raised: oklch(24.72% .027 300.8); /* #231e2c */
+  --card: var(--raised);
+  --card-foreground: var(--foreground);
+  --popover: var(--background);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(70.65% .197 306.49); /* #c079ff */
+  --primary-foreground: oklch(22.24% .1193 299); /* #250049 */
+  --secondary: oklch(28.69% .0316 300.59); /* #2d2738 */
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(28.69% .0316 300.59);
+  --muted-foreground: oklch(77.59% .0304 300.86); /* #b9b2c7 */
+  --faint-foreground: oklch(68.63% .0328 300.05); /* #9d96ac */
+  --accent: oklch(28.69% .0316 300.59);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(76.21% .1419 19.35); /* #ff8a8d */
+  --destructive-foreground: oklch(25.01% .0449 14.04);
+  --destructive-bg: oklch(25.01% .0449 14.04); /* #34181b */
+  --destructive-ink: oklch(83.9% .089 17.39); /* #ffb3b5 */
+  --success: oklch(74.76% .1271 179.88); /* #2cc7b0 */
+  --success-foreground: oklch(27.65% .0374 183.94);
+  --success-bg: oklch(27.65% .0374 183.94); /* #0f2e2a */
+  --success-ink: oklch(86.97% .1053 183.36); /* #7cebdb */
+  --warning: oklch(82.2% .1697 81.15); /* #fcb700 */
+  --warning-foreground: oklch(29.56% .0605 86.18); /* #3a2a00 */
+  --wait: oklch(82.2% .1697 81.15);
+  --wait-text: oklch(87.21% .1515 87.55); /* #ffce4d */
+  --wait-bg: oklch(28.24% .0474 88.62); /* #33280a */
+  --border: oklch(29.04% .0298 301.73); /* #2e2838 */
+  --rule: oklch(26.02% .0285 299.7); /* #262130 */
+  --input: oklch(58.18% .0389 299.81); /* #7e768f */
+  --ring: var(--primary);
+  --line: var(--primary);
+  --line-idle: oklch(30.9% .0348 301.27); /* #332c3f */
+  --scrim: oklch(12% .012 302);
+  --chart-1: oklch(74.76% .1271 179.88);
+  --chart-2: oklch(.72 .14 220);
+  --chart-3: oklch(70.65% .197 306.49);
+  --chart-4: oklch(82.2% .1697 81.15);
+  --chart-5: oklch(76.21% .1419 19.35);
+  --sidebar: oklch(18.46% .0148 304.46); /* #141118 */
+  --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-accent: color-mix(in oklab, var(--accent) 60%, var(--sidebar));
+  --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
-  --surface: oklch(.18 0 0);
+  --nav-current: color-mix(in oklab, var(--primary) 12%, var(--sidebar));
+  --nav-current-foreground: color-mix(in oklab, var(--primary) 80%, var(--foreground));
+  --surface: var(--raised);
   --surface-foreground: var(--foreground);
   --code: var(--surface);
   --code-foreground: var(--surface-foreground);
-  --code-highlight: oklch(.24 0 0);
-  --code-number: oklch(.65 0 0);
+  --code-highlight: var(--accent);
+  --code-number: var(--faint-foreground);
   --selection: var(--primary);
   --selection-foreground: var(--primary-foreground);
   color-scheme: dark;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+
+  /* The platform's grey scrollbar is the lightest thing on a dark page and the
+   * least important. scrollbar-color is inherited and the width is not, so the
+   * two are said separately. */
+  html {
+    scrollbar-color: var(--line-idle) transparent;
+  }
+
+  [data-pane], [data-pane] *, dialog, dialog * {
+    scrollbar-width: thin;
+  }
+
+  /* cv11 is the single-storey a and ss03 the rounder quotes and commas: the two
+   * alternates Factory sets Inter in. Not on <code>, which has its own face. */
+  body {
+    font-feature-settings: "cv11", "ss03";
+  }
+
+  code, pre, kbd, samp {
+    font-feature-settings: normal;
+  }
+}
+
+/* The shadcn components, at Factory's measurements.
+ *
+ * In the components layer on purpose. style-nova is imported into `base`, so
+ * these win over it; utilities are a later layer, so a class written on one
+ * element still wins over these. Unlayered, this block would silently outrank
+ * every `h-7` and `px-2` a page has set for a reason. */
+@layer components {
+  .style-nova .cn-button {
+    @apply cursor-pointer rounded-lg text-sm font-semibold focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .style-nova .cn-button-variant-default {
+    @apply border-primary bg-primary text-primary-foreground hover:bg-primary hover:brightness-110;
+  }
+  .style-nova .cn-button-variant-outline {
+    @apply border-input bg-background text-foreground hover:bg-accent dark:border-input dark:bg-background dark:hover:bg-accent;
+  }
+  .style-nova .cn-button-variant-ghost {
+    @apply font-medium hover:bg-accent dark:hover:bg-accent;
+  }
+  .style-nova .cn-button-variant-destructive {
+    @apply bg-destructive-bg text-destructive-ink hover:brightness-125 dark:bg-destructive-bg dark:hover:bg-destructive-bg;
+  }
+  /* 36px is the floor for anything pressed: below it a finger misses. */
+  .style-nova .cn-button-size-xs { @apply h-8 gap-1.5 rounded-lg px-2.5 text-xs; }
+  .style-nova .cn-button-size-sm { @apply h-9 gap-1.5 rounded-lg px-3 text-sm; }
+  .style-nova .cn-button-size-default { @apply h-10 gap-2 px-4; }
+  .style-nova .cn-button-size-lg { @apply h-12 gap-2 px-5 text-base; }
+  .style-nova .cn-button-size-icon-xs { @apply size-8 rounded-full; }
+  .style-nova .cn-button-size-icon-sm { @apply size-9 rounded-full; }
+  .style-nova .cn-button-size-icon { @apply size-10 rounded-full; }
+
+  .style-nova .cn-card {
+    @apply rounded-xl ring-border [--card-spacing:--spacing(5)] data-[size=sm]:[--card-spacing:--spacing(4)];
+  }
+  .style-nova .cn-card-title { @apply text-base leading-6 font-semibold group-data-[size=sm]/card:text-base; }
+  .style-nova .cn-card-description { @apply text-sm; }
+  .style-nova .cn-card-footer { @apply bg-transparent; }
+
+  .style-nova .cn-input {
+    @apply h-10 rounded-lg border-input bg-transparent px-3 text-sm focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring md:text-sm dark:bg-transparent;
+  }
+  .style-nova .cn-native-select {
+    @apply h-10 rounded-lg border-input bg-transparent pl-3 text-sm focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring dark:bg-transparent dark:hover:bg-transparent;
+  }
+  .style-nova .cn-textarea {
+    @apply rounded-lg border-input bg-transparent px-3 text-sm focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring md:text-sm dark:bg-transparent;
+  }
+  .style-nova .cn-checkbox { @apply rounded-[5px] border-input dark:bg-transparent; }
+  /* A phone zooms the page into any field set under 16px and never zooms back
+   * out, so under sm the fields are 16px and only there. */
+  @media (width < 40rem) {
+    .style-nova .cn-input,
+    .style-nova .cn-native-select,
+    .style-nova .cn-textarea { @apply text-base; }
+  }
+
+  /* The platform's own boxes, in the control colour. `accent-color` alone only
+   * paints a ticked one: unticked, a dark page gets the browser's grey fill,
+   * which beside a purple border reads as disabled. */
+  :where(.style-nova) input:is([type="checkbox"], [type="radio"]).accent-primary {
+    @apply appearance-none border border-input bg-transparent bg-center bg-no-repeat outline-offset-2 checked:border-primary focus-visible:outline-2 focus-visible:outline-ring;
+  }
+  :where(.style-nova) input[type="checkbox"].accent-primary {
+    @apply rounded-[5px] checked:bg-primary;
+  }
+  :where(.style-nova) input[type="checkbox"].accent-primary:checked {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23250049' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 8.4 3 3 6-6.6'/%3E%3C/svg%3E");
+  }
+  :where(.style-nova) input[type="radio"].accent-primary {
+    @apply rounded-full checked:bg-primary checked:inset-ring-[3px] checked:inset-ring-background;
+  }
+
+  .style-nova .cn-badge { @apply h-[1.375rem] px-2 font-medium; }
+  .style-nova .cn-badge-variant-default { @apply bg-nav-current text-nav-current-foreground; }
+  .style-nova .cn-badge-variant-secondary { @apply bg-accent text-muted-foreground; }
+  .style-nova .cn-badge-variant-destructive { @apply bg-destructive-bg text-destructive-ink dark:bg-destructive-bg; }
+
+  .style-nova .cn-table-head { @apply h-11 px-4 text-sm font-semibold text-foreground; }
+  .style-nova .cn-table-cell { @apply px-4 py-2.5; }
+  .style-nova .cn-table-row { @apply border-border hover:bg-accent/40; }
+
+  .style-nova .cn-alert { @apply rounded-xl px-4 py-3; }
+  .style-nova .cn-alert-title { @apply font-semibold; }
+  .style-nova .cn-field-label { @apply text-sm font-semibold; }
+  .style-nova .cn-field-description { @apply text-[.8125rem] leading-[1.125rem]; }
+  .style-nova .cn-empty { @apply rounded-xl; }
+}
+
+/* The frame: a rail, a bar, and one pane that scrolls while the document does
+ * not. overflow on <html> is the viewport's, so nothing can scroll the window
+ * out from under the rail, and overscroll-behavior stops the bounce that drags a
+ * locked root on a phone. Only where the frame is on display: /login and
+ * /status are documents of their own and scroll like documents. */
+html:has([data-frame]) {
+  overflow: hidden;
+  overscroll-behavior-y: none;
+}
+
+@media (min-width: 64rem) {
+  [data-pane] {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-2xl);
+  }
 }
 
 /* Guard's own rules, deliberately outside every @layer: unlayered CSS outranks
@@ -143,7 +343,7 @@
 }
 
 [data-detail-shell] [data-detail-panel] {
-  transform: translateX(100%);
+  transform: translateX(calc(100% + 1rem));
 }
 
 [data-detail-shell].open {
@@ -165,16 +365,135 @@
   transform: none;
 }
 
-/* Every modal. A native <dialog> centres itself with margin:auto against its
- * inset:0 box — but the base stylesheet gives block elements a bottom margin,
- * which wins on specificity and leaves the modal pinned to the top-left
- * corner. One rule here rather than a utility class that loses.
+/* Every modal is a sheet docked to the right edge of the window: a native
+ * <dialog>, so the focus trap, Escape and the top layer are the browser's.
+ * Docked rather than centred because what somebody is filling in is about the
+ * page behind it, and beside it that page can still be read.
  *
- * On the element rather than on [data-confirm]: this named one dialog until
- * the .env import became a second one, and a selector that has to be extended
- * for every modal is a selector the next modal is drawn without. */
+ * It opens and closes with no script beyond showModal() and close():
+ * @starting-style is where it comes from, and allow-discrete keeps it on screen
+ * for the length of the way out. The base stylesheet's margins are why `margin`
+ * is said here on the element rather than left to a utility that loses. */
 dialog {
   margin: auto;
+}
+
+dialog[data-sheet] {
+  position: fixed;
+  inset: .5rem .5rem .5rem auto;
+  width: min(30rem, calc(100vw - 1rem));
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: 0 1rem 3rem oklch(0 0 0 / .4);
+  /* A card inside a sheet is a hairline box on the sheet, not a tinted one. */
+  --card: var(--background);
+  transform: translateX(calc(100% + 1rem));
+  transition: transform .26s cubic-bezier(.32, .72, 0, 1), overlay .26s allow-discrete, display .26s allow-discrete;
+}
+
+dialog[data-sheet][data-wide] {
+  width: min(42rem, calc(100vw - 1rem));
+}
+
+dialog[data-sheet][data-full] {
+  width: min(78rem, calc(100vw - 1rem));
+}
+
+dialog[data-sheet][open] {
+  display: flex;
+  flex-direction: column;
+  transform: none;
+}
+
+dialog[data-sheet]::backdrop {
+  background: color-mix(in oklab, var(--scrim) 60%, transparent);
+  opacity: 0;
+  transition: opacity .26s, overlay .26s allow-discrete, display .26s allow-discrete;
+}
+
+dialog[data-sheet][open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog[data-sheet][open] { transform: translateX(calc(100% + 1rem)); }
+  dialog[data-sheet][open]::backdrop { opacity: 0; }
+}
+
+/* A form inside a sheet is the sheet: head, a body that scrolls, a foot that
+ * does not. */
+dialog[data-sheet] > form {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+[data-sheet-body] {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* On a phone it rises from the bottom edge, with a strip of the page always
+ * left above it to say what it is over. */
+@media (width < 40rem) {
+  dialog[data-sheet],
+  dialog[data-sheet][data-wide],
+  dialog[data-sheet][data-full] {
+    inset: auto 0 0 0;
+    width: 100%;
+    height: calc(100dvh - 3rem);
+    border-width: 1px 0 0;
+    border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+    transform: translateY(100%);
+  }
+  /* A question with one answer is as tall as the question. */
+  dialog[data-sheet][data-short] { height: auto; }
+  dialog[data-sheet][open] { transform: none; }
+  @starting-style {
+    dialog[data-sheet][open] { transform: translateY(100%); }
+  }
+  [data-sheet-foot] { padding-bottom: max(.75rem, env(safe-area-inset-bottom)); }
+  [data-sheet-foot] .cn-button { min-height: 3rem; }
+}
+
+/* Reduced is not none: it still says that something came and went, without the
+ * travel, which is the part that makes somebody ill. */
+@media (prefers-reduced-motion: reduce) {
+  dialog[data-sheet],
+  dialog[data-sheet][open] {
+    transform: none;
+    opacity: 0;
+    transition: opacity .12s linear, overlay .12s allow-discrete, display .12s allow-discrete;
+  }
+  dialog[data-sheet][open] { opacity: 1; }
+  @starting-style {
+    dialog[data-sheet][open] { transform: none; opacity: 0; }
+  }
+}
+
+/* A wizard shows one step. The panels that are not it stay in the document with
+ * everything typed into them, because the submit reads the whole form. */
+[data-wizard-panel][hidden] {
+  display: none;
+}
+
+/* A menu behind a row's three dots: the popover API, so it is in the top layer
+ * and no scrolling table can clip it. sheet.js puts it beside its button. */
+[data-menu] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
 }
 
 /* Overview plugins choose their reading from the space the grid gave them,
@@ -234,16 +553,23 @@ dialog {
 
 /* Signals are working surfaces rather than reports: their time window and
  * search must stay reachable while somebody is deep in a log tail, trace list,
- * metric board, or analytics grid. The toolbar itself floats over that content
- * rather than gaining a second full-width tray around its existing card. */
+ * metric board, or analytics grid. The bar has no box of its own: a card inside
+ * the pane set its controls 13px in from the table they filter. It is the
+ * pane's colour out to the pane's edges, so what scrolls goes under it. */
 [data-signal-toolbar] {
   position: sticky;
-  top: .5rem;
+  top: 0;
   z-index: 20;
+  margin: -1.25rem -1rem .5rem;
+  padding: 1.25rem 1rem .75rem;
+  background: var(--background);
 }
 
-[data-signal-toolbar] > .cn-card {
-  box-shadow: 0 .75rem 2rem oklch(0 0 0 / .28), 0 0 0 1px oklch(1 0 0 / .035);
+@media (min-width: 40rem) {
+  [data-signal-toolbar] {
+    margin: -1.5rem -1.5rem .5rem;
+    padding: 1.5rem 1.5rem .75rem;
+  }
 }
 
 /* Logs and traces are workspaces, rather than pages somebody has to scroll
@@ -274,12 +600,6 @@ dialog {
   z-index: 2;
   background: var(--card);
   box-shadow: inset 0 -1px var(--border);
-}
-
-@media (min-width: 64rem) {
-  [data-signal-toolbar] {
-    top: 1rem;
-  }
 }
 
 [data-status-widget-medium],
@@ -317,7 +637,7 @@ dialog {
 [data-log-rows],
 [data-trace-rows],
 [data-metric-rows] {
-  --signal-row-divider: oklch(.52 .01 270 / .34);
+  --signal-row-divider: var(--border);
 }
 
 [data-log-rows] > tr[data-event-id],
@@ -355,7 +675,7 @@ dialog {
 }
 
 [data-log-row="true"][data-trace-id]:not([data-trace-id=""])[data-severity="DEBUG"] > td:first-child {
-  border-left-color: oklch(.66 .2 302);
+  border-left-color: var(--primary);
 }
 
 [data-log-row="true"][data-trace-id]:not([data-trace-id=""])[data-severity="INFO"] > td:first-child {
@@ -370,6 +690,13 @@ dialog {
   border-left-color: var(--destructive);
 }
 
+/* Asking about one row is offered only where there is somebody to ask. ask.js
+ * sets the attribute once it knows, so an instance nobody has connected never
+ * draws a button that opens an explanation. */
+html:not([data-ask-ready]) :is([data-ask], [data-ask-only]) {
+  display: none;
+}
+
 /* The view builder, same mechanism as the detail panel above: views.js toggles
  * `.open` on the shell. It is a second copy rather than a shared selector list
  * because the two panels are different widths and will grow apart. */
@@ -382,7 +709,7 @@ dialog {
 }
 
 [data-builder-shell] [data-builder-panel] {
-  transform: translateX(100%);
+  transform: translateX(calc(100% + 1rem));
 }
 
 [data-builder-shell].open {
@@ -413,7 +740,7 @@ dialog {
   overflow: hidden;
   border: 1px solid var(--input);
   border-radius: var(--radius-lg);
-  background: color-mix(in oklab, var(--input) 30%, transparent);
+  background: var(--raised);
   transition: border-color .15s, box-shadow .15s;
 }
 
@@ -421,7 +748,7 @@ dialog {
  * editor rather than the transparent layer inside it. */
 [data-code-editor]:focus-within {
   border-color: var(--ring);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+  box-shadow: 0 0 0 1px var(--ring);
 }
 
 [data-code-editor] > pre,
@@ -473,11 +800,11 @@ dialog {
 /* One hue per kind of thing, and `${TAG}` is the loud one: it is the only
  * token in a guard compose file the deploy actually substitutes, and a
  * template that never mentions it is refused by the server. */
-[data-code-editor] .tok-key     { color: oklch(.82 .10 300); }
-[data-code-editor] .tok-string  { color: oklch(.78 .13 160); }
-[data-code-editor] .tok-number  { color: oklch(.82 .13 78); }
-[data-code-editor] .tok-const   { color: oklch(.76 .14 30); }
-[data-code-editor] .tok-anchor  { color: oklch(.74 .12 250); }
-[data-code-editor] .tok-punct   { color: oklch(.60 0 0); }
-[data-code-editor] .tok-var     { color: oklch(.80 .14 200); font-weight: 500; }
-[data-code-editor] .tok-comment { color: oklch(.56 .02 300); font-style: italic; }
+:is([data-code-editor], [data-code-static]) .tok-key     { color: oklch(.82 .10 300); }
+:is([data-code-editor], [data-code-static]) .tok-string  { color: oklch(.78 .13 160); }
+:is([data-code-editor], [data-code-static]) .tok-number  { color: oklch(.82 .13 78); }
+:is([data-code-editor], [data-code-static]) .tok-const   { color: oklch(.76 .14 30); }
+:is([data-code-editor], [data-code-static]) .tok-anchor  { color: oklch(.74 .12 250); }
+:is([data-code-editor], [data-code-static]) .tok-punct   { color: oklch(.60 0 0); }
+:is([data-code-editor], [data-code-static]) .tok-var     { color: oklch(.80 .14 200); font-weight: 500; }
+:is([data-code-editor], [data-code-static]) .tok-comment { color: oklch(.56 .02 300); font-style: italic; }

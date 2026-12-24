@@ -29,6 +29,7 @@ import (
 	"github.com/hushkey-app/guard/server/apis/deploy/templates"
 	"github.com/hushkey-app/guard/server/apis/members"
 	"github.com/hushkey-app/guard/server/apis/registries"
+	"github.com/hushkey-app/guard/server/apis/registries/retention"
 	"github.com/hushkey-app/guard/server/apis/secrets"
 	"github.com/hushkey-app/guard/server/apis/secrets/envs"
 	"github.com/hushkey-app/guard/server/apis/secrets/values"
@@ -45,752 +46,829 @@ func New(baseURL string) *Client { return &Client{Transport: api.NewTransport(ba
 
 // AddCloudAccount calls POST /api/cloud/accounts.
 func (c *Client) AddCloudAccount(ctx context.Context, body model.ProviderAccount) (model.ProviderAccount, error) {
-	return api.Call[model.ProviderAccount](ctx, c.Transport, "POST", "/api/cloud/accounts", nil, body)
+	return api.Call[model.ProviderAccount](ctx, c.Transport, api.POST, "/api/cloud/accounts", nil, body)
 }
 
 // AddClusterNode calls POST /api/cluster.
 func (c *Client) AddClusterNode(ctx context.Context, body model.Node) (model.Node, error) {
-	return api.Call[model.Node](ctx, c.Transport, "POST", "/api/cluster", nil, body)
+	return api.Call[model.Node](ctx, c.Transport, api.POST, "/api/cluster", nil, body)
 }
 
 // AddHealthCheck calls POST /api/checks.
 func (c *Client) AddHealthCheck(ctx context.Context, body model.HealthCheck) (model.HealthCheck, error) {
-	return api.Call[model.HealthCheck](ctx, c.Transport, "POST", "/api/checks", nil, body)
+	return api.Call[model.HealthCheck](ctx, c.Transport, api.POST, "/api/checks", nil, body)
 }
 
 // AddHealthIncident calls POST /api/checks/incidents.
 func (c *Client) AddHealthIncident(ctx context.Context, body model.HealthIncidentCreate) (model.HealthIncident, error) {
-	return api.Call[model.HealthIncident](ctx, c.Transport, "POST", "/api/checks/incidents", nil, body)
+	return api.Call[model.HealthIncident](ctx, c.Transport, api.POST, "/api/checks/incidents", nil, body)
 }
 
 // AddHealthIncidentUpdate calls POST /api/checks/incidents/updates.
 func (c *Client) AddHealthIncidentUpdate(ctx context.Context, body model.HealthIncidentUpdateCreate) (model.HealthIncidentUpdate, error) {
-	return api.Call[model.HealthIncidentUpdate](ctx, c.Transport, "POST", "/api/checks/incidents/updates", nil, body)
+	return api.Call[model.HealthIncidentUpdate](ctx, c.Transport, api.POST, "/api/checks/incidents/updates", nil, body)
 }
 
-// AddMember calls POST /api/members.
-func (c *Client) AddMember(ctx context.Context, body members.Invite) (model.Member, error) {
-	return api.Call[model.Member](ctx, c.Transport, "POST", "/api/members", nil, body)
+// AgentKeys calls GET /api/assistant/keys.
+func (c *Client) AgentKeys(ctx context.Context) ([]model.AgentKey, error) {
+	return api.Call[[]model.AgentKey](ctx, c.Transport, api.GET, "/api/assistant/keys", nil, nil)
 }
 
 // Analytics calls GET /api/analytics.
 func (c *Client) Analytics(ctx context.Context, query contract.AnalyticsQuery) (contract.Analytics, error) {
-	return api.Call[contract.Analytics](ctx, c.Transport, "GET", "/api/analytics", query, nil)
+	return api.Call[contract.Analytics](ctx, c.Transport, api.GET, "/api/analytics", query, nil)
 }
 
 // AnalyticsActions calls GET /api/analytics/actions.
 func (c *Client) AnalyticsActions(ctx context.Context) ([]model.Action, error) {
-	return api.Call[[]model.Action](ctx, c.Transport, "GET", "/api/analytics/actions", nil, nil)
+	return api.Call[[]model.Action](ctx, c.Transport, api.GET, "/api/analytics/actions", nil, nil)
 }
 
 // AnalyticsHealth calls GET /api/analytics/health.
 func (c *Client) AnalyticsHealth(ctx context.Context) (model.AnalyticsHealth, error) {
-	return api.Call[model.AnalyticsHealth](ctx, c.Transport, "GET", "/api/analytics/health", nil, nil)
+	return api.Call[model.AnalyticsHealth](ctx, c.Transport, api.GET, "/api/analytics/health", nil, nil)
 }
 
 // AnalyticsPath calls GET /api/analytics/path.
 func (c *Client) AnalyticsPath(ctx context.Context, query contract.AnalyticsPathQuery) (contract.AnalyticsPath, error) {
-	return api.Call[contract.AnalyticsPath](ctx, c.Transport, "GET", "/api/analytics/path", query, nil)
+	return api.Call[contract.AnalyticsPath](ctx, c.Transport, api.GET, "/api/analytics/path", query, nil)
 }
 
 // AnalyticsPathRules calls GET /api/analytics/rules.
 func (c *Client) AnalyticsPathRules(ctx context.Context) ([]model.PathRule, error) {
-	return api.Call[[]model.PathRule](ctx, c.Transport, "GET", "/api/analytics/rules", nil, nil)
+	return api.Call[[]model.PathRule](ctx, c.Transport, api.GET, "/api/analytics/rules", nil, nil)
 }
 
 // AnswerStoppedDeploy calls POST /api/deploy/resolve.
 func (c *Client) AnswerStoppedDeploy(ctx context.Context, body deploy.Answer) (model.DeployRun, error) {
-	return api.Call[model.DeployRun](ctx, c.Transport, "POST", "/api/deploy/resolve", nil, body)
+	return api.Call[model.DeployRun](ctx, c.Transport, api.POST, "/api/deploy/resolve", nil, body)
 }
 
 // AssignInstance calls PUT /api/cluster/assign.
 func (c *Client) AssignInstance(ctx context.Context, body contract.Assignment) (model.ClusterTopology, error) {
-	return api.Call[model.ClusterTopology](ctx, c.Transport, "PUT", "/api/cluster/assign", nil, body)
+	return api.Call[model.ClusterTopology](ctx, c.Transport, api.PUT, "/api/cluster/assign", nil, body)
+}
+
+// Assistant calls GET /api/assistant.
+func (c *Client) Assistant(ctx context.Context) (model.Assistant, error) {
+	return api.Call[model.Assistant](ctx, c.Transport, api.GET, "/api/assistant", nil, nil)
 }
 
 // BackupSummary calls GET /api/backup.
 func (c *Client) BackupSummary(ctx context.Context) (model.BackupSummary, error) {
-	return api.Call[model.BackupSummary](ctx, c.Transport, "GET", "/api/backup", nil, nil)
+	return api.Call[model.BackupSummary](ctx, c.Transport, api.GET, "/api/backup", nil, nil)
 }
 
 // CancelDeploy calls POST /api/deploy/cancel.
 func (c *Client) CancelDeploy(ctx context.Context, body deploy.Run) (model.DeployRun, error) {
-	return api.Call[model.DeployRun](ctx, c.Transport, "POST", "/api/deploy/cancel", nil, body)
+	return api.Call[model.DeployRun](ctx, c.Transport, api.POST, "/api/deploy/cancel", nil, body)
+}
+
+// Changes calls GET /api/changes.
+func (c *Client) Changes(ctx context.Context) (contract.Changes, error) {
+	return api.Call[contract.Changes](ctx, c.Transport, api.GET, "/api/changes", nil, nil)
 }
 
 // CheckClusterNow calls POST /api/cluster/check.
 func (c *Client) CheckClusterNow(ctx context.Context) ([]model.Node, error) {
-	return api.Call[[]model.Node](ctx, c.Transport, "POST", "/api/cluster/check", nil, nil)
+	return api.Call[[]model.Node](ctx, c.Transport, api.POST, "/api/cluster/check", nil, nil)
 }
 
 // CheckClusterSSH calls POST /api/cluster/ssh.
 func (c *Client) CheckClusterSSH(ctx context.Context, body contract.NodeRequest) (model.Run, error) {
-	return api.Call[model.Run](ctx, c.Transport, "POST", "/api/cluster/ssh", nil, body)
+	return api.Call[model.Run](ctx, c.Transport, api.POST, "/api/cluster/ssh", nil, body)
 }
 
 // CheckForUpdates calls POST /api/update/check.
 func (c *Client) CheckForUpdates(ctx context.Context) (release.State, error) {
-	return api.Call[release.State](ctx, c.Transport, "POST", "/api/update/check", nil, nil)
+	return api.Call[release.State](ctx, c.Transport, api.POST, "/api/update/check", nil, nil)
 }
 
 // CloudAccounts calls GET /api/cloud/accounts.
 func (c *Client) CloudAccounts(ctx context.Context) ([]model.ProviderAccount, error) {
-	return api.Call[[]model.ProviderAccount](ctx, c.Transport, "GET", "/api/cloud/accounts", nil, nil)
-}
-
-// CloudInstances calls GET /api/cluster/provider/instances.
-func (c *Client) CloudInstances(ctx context.Context, query provider.AccountQuery) ([]provider.InstanceRow, error) {
-	return api.Call[[]provider.InstanceRow](ctx, c.Transport, "GET", "/api/cluster/provider/instances", query, nil)
+	return api.Call[[]model.ProviderAccount](ctx, c.Transport, api.GET, "/api/cloud/accounts", nil, nil)
 }
 
 // CloudProviders calls GET /api/cloud/providers.
 func (c *Client) CloudProviders(ctx context.Context) ([]cloud.Descriptor, error) {
-	return api.Call[[]cloud.Descriptor](ctx, c.Transport, "GET", "/api/cloud/providers", nil, nil)
+	return api.Call[[]cloud.Descriptor](ctx, c.Transport, api.GET, "/api/cloud/providers", nil, nil)
 }
 
 // Cluster calls GET /api/cluster.
 func (c *Client) Cluster(ctx context.Context) ([]model.Node, error) {
-	return api.Call[[]model.Node](ctx, c.Transport, "GET", "/api/cluster", nil, nil)
+	return api.Call[[]model.Node](ctx, c.Transport, api.GET, "/api/cluster", nil, nil)
+}
+
+// ClusterCloud calls GET /api/cluster/cloud.
+func (c *Client) ClusterCloud(ctx context.Context) ([]model.CloudAccount, error) {
+	return api.Call[[]model.CloudAccount](ctx, c.Transport, api.GET, "/api/cluster/cloud", nil, nil)
 }
 
 // ClusterMonitors calls GET /api/cluster/monitors.
 func (c *Client) ClusterMonitors(ctx context.Context) (monitors.Catalogue, error) {
-	return api.Call[monitors.Catalogue](ctx, c.Transport, "GET", "/api/cluster/monitors", nil, nil)
+	return api.Call[monitors.Catalogue](ctx, c.Transport, api.GET, "/api/cluster/monitors", nil, nil)
 }
 
 // ClusterNode calls GET /api/cluster/{id}.
 func (c *Client) ClusterNode(ctx context.Context, id string) (model.Node, error) {
-	return api.Call[model.Node](ctx, c.Transport, "GET", api.Path("/api/cluster/{id}", id), nil, nil)
+	return api.Call[model.Node](ctx, c.Transport, api.GET, api.Path("/api/cluster/{id}", id), nil, nil)
 }
 
 // ClusterRuns calls GET /api/cluster/runs.
 func (c *Client) ClusterRuns(ctx context.Context, query cluster.RunQuery) ([]model.Run, error) {
-	return api.Call[[]model.Run](ctx, c.Transport, "GET", "/api/cluster/runs", query, nil)
+	return api.Call[[]model.Run](ctx, c.Transport, api.GET, "/api/cluster/runs", query, nil)
 }
 
 // ClusterTopology calls GET /api/cluster/topology.
 func (c *Client) ClusterTopology(ctx context.Context) (model.ClusterTopology, error) {
-	return api.Call[model.ClusterTopology](ctx, c.Transport, "GET", "/api/cluster/topology", nil, nil)
+	return api.Call[model.ClusterTopology](ctx, c.Transport, api.GET, "/api/cluster/topology", nil, nil)
 }
 
 // CompareSecrets calls GET /api/secrets/compare.
 func (c *Client) CompareSecrets(ctx context.Context, query secrets.CompareQuery) (model.Comparison, error) {
-	return api.Call[model.Comparison](ctx, c.Transport, "GET", "/api/secrets/compare", query, nil)
+	return api.Call[model.Comparison](ctx, c.Transport, api.GET, "/api/secrets/compare", query, nil)
 }
 
 // CompletedHealthIncidents calls GET /api/checks/incidents.
 func (c *Client) CompletedHealthIncidents(ctx context.Context, query incidents.IncidentQuery) (model.HealthIncidentBoard, error) {
-	return api.Call[model.HealthIncidentBoard](ctx, c.Transport, "GET", "/api/checks/incidents", query, nil)
+	return api.Call[model.HealthIncidentBoard](ctx, c.Transport, api.GET, "/api/checks/incidents", query, nil)
 }
 
 // ComposeTemplate calls GET /api/deploy/templates/{id}.
 func (c *Client) ComposeTemplate(ctx context.Context, id string, query templates.Query) (model.DeployTemplate, error) {
-	return api.Call[model.DeployTemplate](ctx, c.Transport, "GET", api.Path("/api/deploy/templates/{id}", id), query, nil)
+	return api.Call[model.DeployTemplate](ctx, c.Transport, api.GET, api.Path("/api/deploy/templates/{id}", id), query, nil)
 }
 
 // Configuration calls GET /api/config.
 func (c *Client) Configuration(ctx context.Context) (config.State, error) {
-	return api.Call[config.State](ctx, c.Transport, "GET", "/api/config", nil, nil)
+	return api.Call[config.State](ctx, c.Transport, api.GET, "/api/config", nil, nil)
+}
+
+// CreateAgentKey calls POST /api/assistant/keys.
+func (c *Client) CreateAgentKey(ctx context.Context, body model.AgentKey) (model.AgentKey, error) {
+	return api.Call[model.AgentKey](ctx, c.Transport, api.POST, "/api/assistant/keys", nil, body)
 }
 
 // CreateObjectStorage calls POST /api/cloud/storage.
 func (c *Client) CreateObjectStorage(ctx context.Context, body storage.CreateRequest) (cloud.Storage, error) {
-	return api.Call[cloud.Storage](ctx, c.Transport, "POST", "/api/cloud/storage", nil, body)
+	return api.Call[cloud.Storage](ctx, c.Transport, api.POST, "/api/cloud/storage", nil, body)
 }
 
 // CreateRegistry calls POST /api/registries.
 func (c *Client) CreateRegistry(ctx context.Context, body registries.CreateRequest) (cloud.Registry, error) {
-	return api.Call[cloud.Registry](ctx, c.Transport, "POST", "/api/registries", nil, body)
+	return api.Call[cloud.Registry](ctx, c.Transport, api.POST, "/api/registries", nil, body)
 }
 
 // CreateSamplePanels calls POST /api/views/samples.
 func (c *Client) CreateSamplePanels(ctx context.Context) ([]model.View, error) {
-	return api.Call[[]model.View](ctx, c.Transport, "POST", "/api/views/samples", nil, nil)
+	return api.Call[[]model.View](ctx, c.Transport, api.POST, "/api/views/samples", nil, nil)
 }
 
 // CreateSecretKey calls POST /api/secrets/keys.
 func (c *Client) CreateSecretKey(ctx context.Context, body model.APIKey) (model.APIKey, error) {
-	return api.Call[model.APIKey](ctx, c.Transport, "POST", "/api/secrets/keys", nil, body)
+	return api.Call[model.APIKey](ctx, c.Transport, api.POST, "/api/secrets/keys", nil, body)
 }
 
 // CreateView calls POST /api/views.
 func (c *Client) CreateView(ctx context.Context, body model.View) (model.View, error) {
-	return api.Call[model.View](ctx, c.Transport, "POST", "/api/views", nil, body)
+	return api.Call[model.View](ctx, c.Transport, api.POST, "/api/views", nil, body)
 }
 
 // DeleteAnalyticsAction calls DELETE /api/analytics/{id}.
 func (c *Client) DeleteAnalyticsAction(ctx context.Context, id string) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", api.Path("/api/analytics/{id}", id), nil, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, api.Path("/api/analytics/{id}", id), nil, nil)
 	return err
 }
 
 // DeleteClusterMonitor calls DELETE /api/cluster/monitors/{id}.
 func (c *Client) DeleteClusterMonitor(ctx context.Context, id string) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", api.Path("/api/cluster/monitors/{id}", id), nil, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, api.Path("/api/cluster/monitors/{id}", id), nil, nil)
 	return err
 }
 
 // DeleteComposeTemplate calls DELETE /api/deploy/templates/{id}.
 func (c *Client) DeleteComposeTemplate(ctx context.Context, id string) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", api.Path("/api/deploy/templates/{id}", id), nil, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, api.Path("/api/deploy/templates/{id}", id), nil, nil)
 	return err
 }
 
 // DeleteDeployGroup calls DELETE /api/deploy/groups/{id}.
 func (c *Client) DeleteDeployGroup(ctx context.Context, id string) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", api.Path("/api/deploy/groups/{id}", id), nil, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, api.Path("/api/deploy/groups/{id}", id), nil, nil)
 	return err
 }
 
 // DeleteEventDestination calls DELETE /api/webhooks/{id}.
 func (c *Client) DeleteEventDestination(ctx context.Context, id string) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", api.Path("/api/webhooks/{id}", id), nil, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, api.Path("/api/webhooks/{id}", id), nil, nil)
 	return err
 }
 
 // DeleteMachineSnapshot calls DELETE /api/cluster/provider/snapshots.
 func (c *Client) DeleteMachineSnapshot(ctx context.Context, query provider.SnapshotQuery) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", "/api/cluster/provider/snapshots", query, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, "/api/cluster/provider/snapshots", query, nil)
 	return err
 }
 
 // DeleteObjectStorage calls DELETE /api/cloud/storage.
 func (c *Client) DeleteObjectStorage(ctx context.Context, query storage.Target) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", "/api/cloud/storage", query, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, "/api/cloud/storage", query, nil)
 	return err
 }
 
 // DeleteRegistry calls DELETE /api/registries.
 func (c *Client) DeleteRegistry(ctx context.Context, query registries.RegistryQuery) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", "/api/registries", query, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, "/api/registries", query, nil)
 	return err
 }
 
 // DeleteRegistryRepository calls DELETE /api/registries/repos.
 func (c *Client) DeleteRegistryRepository(ctx context.Context, query registries.RepoDeleteQuery) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", "/api/registries/repos", query, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, "/api/registries/repos", query, nil)
 	return err
 }
 
 // DeleteRegistryTag calls DELETE /api/registries/tags.
 func (c *Client) DeleteRegistryTag(ctx context.Context, query registries.TagDeleteQuery) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", "/api/registries/tags", query, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, "/api/registries/tags", query, nil)
 	return err
 }
 
 // DeleteSecret calls DELETE /api/secrets/values/{id}.
 func (c *Client) DeleteSecret(ctx context.Context, id string) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", api.Path("/api/secrets/values/{id}", id), nil, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, api.Path("/api/secrets/values/{id}", id), nil, nil)
 	return err
 }
 
 // DeleteSecretEnvironment calls DELETE /api/secrets/envs/{id}.
 func (c *Client) DeleteSecretEnvironment(ctx context.Context, id string) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", api.Path("/api/secrets/envs/{id}", id), nil, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, api.Path("/api/secrets/envs/{id}", id), nil, nil)
 	return err
 }
 
 // DeleteSecretWorkspace calls DELETE /api/secrets/{id}.
 func (c *Client) DeleteSecretWorkspace(ctx context.Context, id string) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", api.Path("/api/secrets/{id}", id), nil, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, api.Path("/api/secrets/{id}", id), nil, nil)
 	return err
 }
 
 // DeleteView calls DELETE /api/views/{id}.
 func (c *Client) DeleteView(ctx context.Context, id string) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", api.Path("/api/views/{id}", id), nil, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, api.Path("/api/views/{id}", id), nil, nil)
 	return err
 }
 
 // DeployGroups calls GET /api/deploy/groups.
 func (c *Client) DeployGroups(ctx context.Context) ([]model.DeployGroup, error) {
-	return api.Call[[]model.DeployGroup](ctx, c.Transport, "GET", "/api/deploy/groups", nil, nil)
+	return api.Call[[]model.DeployGroup](ctx, c.Transport, api.GET, "/api/deploy/groups", nil, nil)
 }
 
 // DeployRun calls GET /api/deploy/runs/{id}.
 func (c *Client) DeployRun(ctx context.Context, id string) (model.DeployRun, error) {
-	return api.Call[model.DeployRun](ctx, c.Transport, "GET", api.Path("/api/deploy/runs/{id}", id), nil, nil)
+	return api.Call[model.DeployRun](ctx, c.Transport, api.GET, api.Path("/api/deploy/runs/{id}", id), nil, nil)
 }
 
 // DeployRuns calls GET /api/deploy/runs.
 func (c *Client) DeployRuns(ctx context.Context, query runs.Query) (runs.Page, error) {
-	return api.Call[runs.Page](ctx, c.Transport, "GET", "/api/deploy/runs", query, nil)
+	return api.Call[runs.Page](ctx, c.Transport, api.GET, "/api/deploy/runs", query, nil)
 }
 
 // DeployTemplates calls GET /api/deploy/templates.
 func (c *Client) DeployTemplates(ctx context.Context) ([]model.DeployTemplate, error) {
-	return api.Call[[]model.DeployTemplate](ctx, c.Transport, "GET", "/api/deploy/templates", nil, nil)
+	return api.Call[[]model.DeployTemplate](ctx, c.Transport, api.GET, "/api/deploy/templates", nil, nil)
+}
+
+// DisconnectAssistant calls DELETE /api/assistant.
+func (c *Client) DisconnectAssistant(ctx context.Context) (model.Assistant, error) {
+	return api.Call[model.Assistant](ctx, c.Transport, api.DELETE, "/api/assistant", nil, nil)
 }
 
 // DrillIntoPanel calls POST /api/views/drill.
 func (c *Client) DrillIntoPanel(ctx context.Context, body contract.DrillRequest) (model.Drill, error) {
-	return api.Call[model.Drill](ctx, c.Transport, "POST", "/api/views/drill", nil, body)
+	return api.Call[model.Drill](ctx, c.Transport, api.POST, "/api/views/drill", nil, body)
 }
 
 // DuplicateClusterNode calls POST /api/cluster/duplicate.
 func (c *Client) DuplicateClusterNode(ctx context.Context, body contract.NodeRequest) (model.Node, error) {
-	return api.Call[model.Node](ctx, c.Transport, "POST", "/api/cluster/duplicate", nil, body)
+	return api.Call[model.Node](ctx, c.Transport, api.POST, "/api/cluster/duplicate", nil, body)
 }
 
 // Event calls GET /api/events/{id}.
 func (c *Client) Event(ctx context.Context, id string) (model.Event, error) {
-	return api.Call[model.Event](ctx, c.Transport, "GET", api.Path("/api/events/{id}", id), nil, nil)
+	return api.Call[model.Event](ctx, c.Transport, api.GET, api.Path("/api/events/{id}", id), nil, nil)
 }
 
 // EventDestinations calls GET /api/webhooks.
 func (c *Client) EventDestinations(ctx context.Context) ([]model.Webhook, error) {
-	return api.Call[[]model.Webhook](ctx, c.Transport, "GET", "/api/webhooks", nil, nil)
+	return api.Call[[]model.Webhook](ctx, c.Transport, api.GET, "/api/webhooks", nil, nil)
 }
 
 // Events calls GET /api/events.
 func (c *Client) Events(ctx context.Context, query model.Filter) ([]model.Event, error) {
-	return api.Call[[]model.Event](ctx, c.Transport, "GET", "/api/events", query, nil)
+	return api.Call[[]model.Event](ctx, c.Transport, api.GET, "/api/events", query, nil)
 }
 
 // ExportConfiguration calls POST /api/backup.
 func (c *Client) ExportConfiguration(ctx context.Context, body contract.BackupRequest) (model.Backup, error) {
-	return api.Call[model.Backup](ctx, c.Transport, "POST", "/api/backup", nil, body)
+	return api.Call[model.Backup](ctx, c.Transport, api.POST, "/api/backup", nil, body)
 }
 
 // ExportSecrets calls GET /api/secrets/export.
 func (c *Client) ExportSecrets(ctx context.Context, query secrets.EnvQuery) (secrets.Export, error) {
-	return api.Call[secrets.Export](ctx, c.Transport, "GET", "/api/secrets/export", query, nil)
+	return api.Call[secrets.Export](ctx, c.Transport, api.GET, "/api/secrets/export", query, nil)
 }
 
 // Facets calls GET /api/facets.
 func (c *Client) Facets(ctx context.Context) (model.Facets, error) {
-	return api.Call[model.Facets](ctx, c.Transport, "GET", "/api/facets", nil, nil)
+	return api.Call[model.Facets](ctx, c.Transport, api.GET, "/api/facets", nil, nil)
+}
+
+// FieldValues calls GET /api/views/values.
+func (c *Client) FieldValues(ctx context.Context, query contract.FieldValuesQuery) ([]model.FieldValue, error) {
+	return api.Call[[]model.FieldValue](ctx, c.Transport, api.GET, "/api/views/values", query, nil)
+}
+
+// Findings calls GET /api/findings.
+func (c *Client) Findings(ctx context.Context, query model.FindingsQuery) (model.Findings, error) {
+	return api.Call[model.Findings](ctx, c.Transport, api.GET, "/api/findings", query, nil)
 }
 
 // GenerateCredential calls POST /api/config/generate.
 func (c *Client) GenerateCredential(ctx context.Context, body config2.Name) (config.State, error) {
-	return api.Call[config.State](ctx, c.Transport, "POST", "/api/config/generate", nil, body)
+	return api.Call[config.State](ctx, c.Transport, api.POST, "/api/config/generate", nil, body)
 }
 
 // Health calls GET /healthz.
 func (c *Client) Health(ctx context.Context) (contract.Health, error) {
-	return api.Call[contract.Health](ctx, c.Transport, "GET", "/healthz", nil, nil)
+	return api.Call[contract.Health](ctx, c.Transport, api.GET, "/healthz", nil, nil)
 }
 
 // HealthChecks calls GET /api/checks.
 func (c *Client) HealthChecks(ctx context.Context) ([]model.HealthCheck, error) {
-	return api.Call[[]model.HealthCheck](ctx, c.Transport, "GET", "/api/checks", nil, nil)
+	return api.Call[[]model.HealthCheck](ctx, c.Transport, api.GET, "/api/checks", nil, nil)
 }
 
 // ImportCloudInstance calls POST /api/cluster/provider/import.
 func (c *Client) ImportCloudInstance(ctx context.Context, body provider.ImportRequest) (model.Node, error) {
-	return api.Call[model.Node](ctx, c.Transport, "POST", "/api/cluster/provider/import", nil, body)
+	return api.Call[model.Node](ctx, c.Transport, api.POST, "/api/cluster/provider/import", nil, body)
 }
 
 // ImportSecrets calls POST /api/secrets/import.
 func (c *Client) ImportSecrets(ctx context.Context, body model.Import) (model.ImportResult, error) {
-	return api.Call[model.ImportResult](ctx, c.Transport, "POST", "/api/secrets/import", nil, body)
+	return api.Call[model.ImportResult](ctx, c.Transport, api.POST, "/api/secrets/import", nil, body)
 }
 
 // InjectMachineEnvironment calls POST /api/cluster/env/inject.
 func (c *Client) InjectMachineEnvironment(ctx context.Context, body env.Target) (env.Injected, error) {
-	return api.Call[env.Injected](ctx, c.Transport, "POST", "/api/cluster/env/inject", nil, body)
+	return api.Call[env.Injected](ctx, c.Transport, api.POST, "/api/cluster/env/inject", nil, body)
 }
 
 // InstanceInfo calls GET /api/info.
 func (c *Client) InstanceInfo(ctx context.Context) (hostinfo.Instance, error) {
-	return api.Call[hostinfo.Instance](ctx, c.Transport, "GET", "/api/info", nil, nil)
+	return api.Call[hostinfo.Instance](ctx, c.Transport, api.GET, "/api/info", nil, nil)
+}
+
+// InviteMember calls POST /api/members.
+func (c *Client) InviteMember(ctx context.Context, body members.Invite) (model.Member, error) {
+	return api.Call[model.Member](ctx, c.Transport, api.POST, "/api/members", nil, body)
 }
 
 // LinkMachineToCloud calls PUT /api/cluster/provider/link.
 func (c *Client) LinkMachineToCloud(ctx context.Context, body model.ProviderLink) (model.Node, error) {
-	return api.Call[model.Node](ctx, c.Transport, "PUT", "/api/cluster/provider/link", nil, body)
+	return api.Call[model.Node](ctx, c.Transport, api.PUT, "/api/cluster/provider/link", nil, body)
 }
 
 // LinkStorageObject calls POST /api/cloud/storage/link.
 func (c *Client) LinkStorageObject(ctx context.Context, body storage.LinkRequest) (storage.Download, error) {
-	return api.Call[storage.Download](ctx, c.Transport, "POST", "/api/cloud/storage/link", nil, body)
+	return api.Call[storage.Download](ctx, c.Transport, api.POST, "/api/cloud/storage/link", nil, body)
 }
 
 // Logs calls GET /api/logs.
 func (c *Client) Logs(ctx context.Context, query model.Filter) ([]model.Event, error) {
-	return api.Call[[]model.Event](ctx, c.Transport, "GET", "/api/logs", query, nil)
+	return api.Call[[]model.Event](ctx, c.Transport, api.GET, "/api/logs", query, nil)
 }
 
 // MachineDeployState calls GET /api/deploy/state.
 func (c *Client) MachineDeployState(ctx context.Context, query deploy.StateQuery) ([]model.DeployState, error) {
-	return api.Call[[]model.DeployState](ctx, c.Transport, "GET", "/api/deploy/state", query, nil)
+	return api.Call[[]model.DeployState](ctx, c.Transport, api.GET, "/api/deploy/state", query, nil)
 }
 
 // MachineEnvironment calls GET /api/cluster/env.
 func (c *Client) MachineEnvironment(ctx context.Context, query env.Query) (env.Saved, error) {
-	return api.Call[env.Saved](ctx, c.Transport, "GET", "/api/cluster/env", query, nil)
+	return api.Call[env.Saved](ctx, c.Transport, api.GET, "/api/cluster/env", query, nil)
 }
 
 // MachineInstance calls GET /api/cluster/provider.
 func (c *Client) MachineInstance(ctx context.Context, query provider.NodeQuery) (provider.Facts, error) {
-	return api.Call[provider.Facts](ctx, c.Transport, "GET", "/api/cluster/provider", query, nil)
+	return api.Call[provider.Facts](ctx, c.Transport, api.GET, "/api/cluster/provider", query, nil)
 }
 
 // MachinePower calls POST /api/cluster/provider/power.
 func (c *Client) MachinePower(ctx context.Context, body provider.PowerRequest) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "POST", "/api/cluster/provider/power", nil, body)
+	_, err := api.Call[api.None](ctx, c.Transport, api.POST, "/api/cluster/provider/power", nil, body)
 	return err
 }
 
 // MachinePreparation calls GET /api/deploy/prepare.
 func (c *Client) MachinePreparation(ctx context.Context, query deploy.StateQuery) (deploy2.Preparation, error) {
-	return api.Call[deploy2.Preparation](ctx, c.Transport, "GET", "/api/deploy/prepare", query, nil)
+	return api.Call[deploy2.Preparation](ctx, c.Transport, api.GET, "/api/deploy/prepare", query, nil)
 }
 
 // MachineSnapshots calls GET /api/cluster/provider/snapshots.
 func (c *Client) MachineSnapshots(ctx context.Context, query provider.NodeQuery) ([]provider.SnapshotRow, error) {
-	return api.Call[[]provider.SnapshotRow](ctx, c.Transport, "GET", "/api/cluster/provider/snapshots", query, nil)
+	return api.Call[[]provider.SnapshotRow](ctx, c.Transport, api.GET, "/api/cluster/provider/snapshots", query, nil)
 }
 
 // Members calls GET /api/members.
 func (c *Client) Members(ctx context.Context) (members.Roster, error) {
-	return api.Call[members.Roster](ctx, c.Transport, "GET", "/api/members", nil, nil)
+	return api.Call[members.Roster](ctx, c.Transport, api.GET, "/api/members", nil, nil)
 }
 
 // MetricSeries calls GET /api/metrics/series.
 func (c *Client) MetricSeries(ctx context.Context, query contract.SeriesQuery) ([]model.MetricSeries, error) {
-	return api.Call[[]model.MetricSeries](ctx, c.Transport, "GET", "/api/metrics/series", query, nil)
+	return api.Call[[]model.MetricSeries](ctx, c.Transport, api.GET, "/api/metrics/series", query, nil)
 }
 
 // NameMachineSnapshot calls PATCH /api/cluster/provider/snapshots.
 func (c *Client) NameMachineSnapshot(ctx context.Context, body provider.SnapshotUpdate) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "PATCH", "/api/cluster/provider/snapshots", nil, body)
+	_, err := api.Call[api.None](ctx, c.Transport, api.PATCH, "/api/cluster/provider/snapshots", nil, body)
 	return err
 }
 
 // ObjectStorage calls GET /api/cloud/storage.
 func (c *Client) ObjectStorage(ctx context.Context) ([]storage.AccountStorage, error) {
-	return api.Call[[]storage.AccountStorage](ctx, c.Transport, "GET", "/api/cloud/storage", nil, nil)
+	return api.Call[[]storage.AccountStorage](ctx, c.Transport, api.GET, "/api/cloud/storage", nil, nil)
 }
 
 // ObjectStorageOptions calls GET /api/cloud/storage/options.
 func (c *Client) ObjectStorageOptions(ctx context.Context, query storage.AccountOptions) (cloud.StorageOptions, error) {
-	return api.Call[cloud.StorageOptions](ctx, c.Transport, "GET", "/api/cloud/storage/options", query, nil)
+	return api.Call[cloud.StorageOptions](ctx, c.Transport, api.GET, "/api/cloud/storage/options", query, nil)
 }
 
 // PinAnalyticsActions calls POST /api/analytics/actions.
 func (c *Client) PinAnalyticsActions(ctx context.Context, body contract.ActionPins) ([]model.Action, error) {
-	return api.Call[[]model.Action](ctx, c.Transport, "POST", "/api/analytics/actions", nil, body)
+	return api.Call[[]model.Action](ctx, c.Transport, api.POST, "/api/analytics/actions", nil, body)
 }
 
 // PrepareMachineForDeploys calls POST /api/deploy/prepare.
 func (c *Client) PrepareMachineForDeploys(ctx context.Context, body deploy.Machine) (deploy2.Preparation, error) {
-	return api.Call[deploy2.Preparation](ctx, c.Transport, "POST", "/api/deploy/prepare", nil, body)
+	return api.Call[deploy2.Preparation](ctx, c.Transport, api.POST, "/api/deploy/prepare", nil, body)
 }
 
 // PreviewAnalyticsPathRules calls POST /api/analytics/preview.
 func (c *Client) PreviewAnalyticsPathRules(ctx context.Context, body contract.PathRuleSet) ([]contract.PathPreview, error) {
-	return api.Call[[]contract.PathPreview](ctx, c.Transport, "POST", "/api/analytics/preview", nil, body)
+	return api.Call[[]contract.PathPreview](ctx, c.Transport, api.POST, "/api/analytics/preview", nil, body)
+}
+
+// PreviewRegistryCleanUp calls POST /api/registries/retention/preview.
+func (c *Client) PreviewRegistryCleanUp(ctx context.Context, body model.RegistryRetention) (model.RetentionPreview, error) {
+	return api.Call[model.RetentionPreview](ctx, c.Transport, api.POST, "/api/registries/retention/preview", nil, body)
 }
 
 // PreviewView calls POST /api/views/preview.
 func (c *Client) PreviewView(ctx context.Context, body contract.PreviewRequest) (model.Frame, error) {
-	return api.Call[model.Frame](ctx, c.Transport, "POST", "/api/views/preview", nil, body)
+	return api.Call[model.Frame](ctx, c.Transport, api.POST, "/api/views/preview", nil, body)
 }
 
 // PublicStatus calls GET /api/status.
 func (c *Client) PublicStatus(ctx context.Context) (model.PublicStatus, error) {
-	return api.Call[model.PublicStatus](ctx, c.Transport, "GET", "/api/status", nil, nil)
+	return api.Call[model.PublicStatus](ctx, c.Transport, api.GET, "/api/status", nil, nil)
 }
 
 // Purge calls POST /api/settings/purge.
 func (c *Client) Purge(ctx context.Context) (contract.Purged, error) {
-	return api.Call[contract.Purged](ctx, c.Transport, "POST", "/api/settings/purge", nil, nil)
+	return api.Call[contract.Purged](ctx, c.Transport, api.POST, "/api/settings/purge", nil, nil)
 }
 
 // RegenerateObjectStorageKeys calls POST /api/cloud/storage/regenerate.
 func (c *Client) RegenerateObjectStorageKeys(ctx context.Context, body storage.Target) (storage.Credentials, error) {
-	return api.Call[storage.Credentials](ctx, c.Transport, "POST", "/api/cloud/storage/regenerate", nil, body)
+	return api.Call[storage.Credentials](ctx, c.Transport, api.POST, "/api/cloud/storage/regenerate", nil, body)
 }
 
 // Registries calls GET /api/registries.
 func (c *Client) Registries(ctx context.Context) ([]registries.AccountRegistries, error) {
-	return api.Call[[]registries.AccountRegistries](ctx, c.Transport, "GET", "/api/registries", nil, nil)
+	return api.Call[[]registries.AccountRegistries](ctx, c.Transport, api.GET, "/api/registries", nil, nil)
+}
+
+// RegistryCleanUpHistory calls GET /api/registries/retention/sweeps.
+func (c *Client) RegistryCleanUpHistory(ctx context.Context, query retention.SweepsQuery) ([]model.RegistrySweep, error) {
+	return api.Call[[]model.RegistrySweep](ctx, c.Transport, api.GET, "/api/registries/retention/sweeps", query, nil)
+}
+
+// RegistryCleanUps calls GET /api/registries/retention.
+func (c *Client) RegistryCleanUps(ctx context.Context) ([]model.RegistryRetention, error) {
+	return api.Call[[]model.RegistryRetention](ctx, c.Transport, api.GET, "/api/registries/retention", nil, nil)
 }
 
 // RegistryOptions calls GET /api/registries/options.
 func (c *Client) RegistryOptions(ctx context.Context, query registries.OptionsQuery) (cloud.RegistryOptions, error) {
-	return api.Call[cloud.RegistryOptions](ctx, c.Transport, "GET", "/api/registries/options", query, nil)
+	return api.Call[cloud.RegistryOptions](ctx, c.Transport, api.GET, "/api/registries/options", query, nil)
 }
 
 // RegistryRepositories calls GET /api/registries/repos.
 func (c *Client) RegistryRepositories(ctx context.Context, query registries.RepoQuery) ([]cloud.Repository, error) {
-	return api.Call[[]cloud.Repository](ctx, c.Transport, "GET", "/api/registries/repos", query, nil)
+	return api.Call[[]cloud.Repository](ctx, c.Transport, api.GET, "/api/registries/repos", query, nil)
 }
 
 // RegistryTags calls GET /api/registries/tags.
 func (c *Client) RegistryTags(ctx context.Context, query registries.TagQuery) ([]cloud.Tag, error) {
-	return api.Call[[]cloud.Tag](ctx, c.Transport, "GET", "/api/registries/tags", query, nil)
+	return api.Call[[]cloud.Tag](ctx, c.Transport, api.GET, "/api/registries/tags", query, nil)
 }
 
 // RemoveCloudAccount calls DELETE /api/cloud/accounts/{id}.
 func (c *Client) RemoveCloudAccount(ctx context.Context, id string) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", api.Path("/api/cloud/accounts/{id}", id), nil, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, api.Path("/api/cloud/accounts/{id}", id), nil, nil)
 	return err
 }
 
 // RemoveClusterNode calls DELETE /api/cluster/{id}.
 func (c *Client) RemoveClusterNode(ctx context.Context, id string) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", api.Path("/api/cluster/{id}", id), nil, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, api.Path("/api/cluster/{id}", id), nil, nil)
 	return err
 }
 
 // RemoveHealthCheck calls DELETE /api/checks/{id}.
 func (c *Client) RemoveHealthCheck(ctx context.Context, id string) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", api.Path("/api/checks/{id}", id), nil, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, api.Path("/api/checks/{id}", id), nil, nil)
 	return err
 }
 
 // RemoveHealthIncidentUpdate calls DELETE /api/checks/incidents/updates/{id}.
 func (c *Client) RemoveHealthIncidentUpdate(ctx context.Context, id string) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", api.Path("/api/checks/incidents/updates/{id}", id), nil, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, api.Path("/api/checks/incidents/updates/{id}", id), nil, nil)
 	return err
 }
 
 // RemoveManualHealthIncident calls DELETE /api/checks/incidents/{id}.
 func (c *Client) RemoveManualHealthIncident(ctx context.Context, id string) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", api.Path("/api/checks/incidents/{id}", id), nil, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, api.Path("/api/checks/incidents/{id}", id), nil, nil)
 	return err
 }
 
 // RemoveMember calls DELETE /api/members/{email}.
 func (c *Client) RemoveMember(ctx context.Context, email string) (members.Removed, error) {
-	return api.Call[members.Removed](ctx, c.Transport, "DELETE", api.Path("/api/members/{email}", email), nil, nil)
+	return api.Call[members.Removed](ctx, c.Transport, api.DELETE, api.Path("/api/members/{email}", email), nil, nil)
 }
 
 // RenameObjectStorage calls PUT /api/cloud/storage/label.
 func (c *Client) RenameObjectStorage(ctx context.Context, body storage.LabelRequest) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "PUT", "/api/cloud/storage/label", nil, body)
+	_, err := api.Call[api.None](ctx, c.Transport, api.PUT, "/api/cloud/storage/label", nil, body)
 	return err
 }
 
 // ReorderViews calls PUT /api/views/order.
 func (c *Client) ReorderViews(ctx context.Context, body contract.ViewOrder) ([]model.View, error) {
-	return api.Call[[]model.View](ctx, c.Transport, "PUT", "/api/views/order", nil, body)
+	return api.Call[[]model.View](ctx, c.Transport, api.PUT, "/api/views/order", nil, body)
 }
 
 // RequestUpdate calls POST /api/update.
 func (c *Client) RequestUpdate(ctx context.Context, body update.Request) (release.State, error) {
-	return api.Call[release.State](ctx, c.Transport, "POST", "/api/update", nil, body)
+	return api.Call[release.State](ctx, c.Transport, api.POST, "/api/update", nil, body)
 }
 
 // RestartGuard calls POST /api/config/restart.
 func (c *Client) RestartGuard(ctx context.Context) (config.State, error) {
-	return api.Call[config.State](ctx, c.Transport, "POST", "/api/config/restart", nil, nil)
+	return api.Call[config.State](ctx, c.Transport, api.POST, "/api/config/restart", nil, nil)
 }
 
 // RestoreConfiguration calls POST /api/backup/restore.
 func (c *Client) RestoreConfiguration(ctx context.Context, body contract.RestoreRequest) (model.RestoreReport, error) {
-	return api.Call[model.RestoreReport](ctx, c.Transport, "POST", "/api/backup/restore", nil, body)
+	return api.Call[model.RestoreReport](ctx, c.Transport, api.POST, "/api/backup/restore", nil, body)
 }
 
 // RestoreMachineSnapshot calls POST /api/cluster/provider/restore.
 func (c *Client) RestoreMachineSnapshot(ctx context.Context, body provider.RestoreRequest) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "POST", "/api/cluster/provider/restore", nil, body)
+	_, err := api.Call[api.None](ctx, c.Transport, api.POST, "/api/cluster/provider/restore", nil, body)
 	return err
 }
 
 // RevealObjectStorageKeys calls POST /api/cloud/storage/keys.
 func (c *Client) RevealObjectStorageKeys(ctx context.Context, body storage.Target) (storage.Credentials, error) {
-	return api.Call[storage.Credentials](ctx, c.Transport, "POST", "/api/cloud/storage/keys", nil, body)
+	return api.Call[storage.Credentials](ctx, c.Transport, api.POST, "/api/cloud/storage/keys", nil, body)
+}
+
+// RevokeAgentKey calls DELETE /api/assistant/keys/{id}.
+func (c *Client) RevokeAgentKey(ctx context.Context, id string) error {
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, api.Path("/api/assistant/keys/{id}", id), nil, nil)
+	return err
 }
 
 // RevokeSecretKey calls DELETE /api/secrets/keys/{id}.
 func (c *Client) RevokeSecretKey(ctx context.Context, id string) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "DELETE", api.Path("/api/secrets/keys/{id}", id), nil, nil)
+	_, err := api.Call[api.None](ctx, c.Transport, api.DELETE, api.Path("/api/secrets/keys/{id}", id), nil, nil)
 	return err
 }
 
 // RunACommand calls POST /api/cluster/exec.
 func (c *Client) RunACommand(ctx context.Context, body cluster.Command) (model.Run, error) {
-	return api.Call[model.Run](ctx, c.Transport, "POST", "/api/cluster/exec", nil, body)
+	return api.Call[model.Run](ctx, c.Transport, api.POST, "/api/cluster/exec", nil, body)
 }
 
 // RunClusterAction calls POST /api/cluster/run.
 func (c *Client) RunClusterAction(ctx context.Context, body contract.RunRequest) (model.Run, error) {
-	return api.Call[model.Run](ctx, c.Transport, "POST", "/api/cluster/run", nil, body)
+	return api.Call[model.Run](ctx, c.Transport, api.POST, "/api/cluster/run", nil, body)
 }
 
 // RunHealthCheck calls POST /api/checks/run.
 func (c *Client) RunHealthCheck(ctx context.Context, body contract.HealthCheckRequest) (model.Check, error) {
-	return api.Call[model.Check](ctx, c.Transport, "POST", "/api/checks/run", nil, body)
+	return api.Call[model.Check](ctx, c.Transport, api.POST, "/api/checks/run", nil, body)
+}
+
+// RunRegistryCleanUp calls POST /api/registries/retention/run.
+func (c *Client) RunRegistryCleanUp(ctx context.Context, body retention.RunBody) error {
+	_, err := api.Call[api.None](ctx, c.Transport, api.POST, "/api/registries/retention/run", nil, body)
+	return err
 }
 
 // SampleMachine calls POST /api/cluster/stats.
 func (c *Client) SampleMachine(ctx context.Context, body contract.NodeRequest) (model.HostStats, error) {
-	return api.Call[model.HostStats](ctx, c.Transport, "POST", "/api/cluster/stats", nil, body)
+	return api.Call[model.HostStats](ctx, c.Transport, api.POST, "/api/cluster/stats", nil, body)
 }
 
 // SaveAnalyticsPathRules calls POST /api/analytics/rules.
 func (c *Client) SaveAnalyticsPathRules(ctx context.Context, body contract.PathRuleSet) ([]model.PathRule, error) {
-	return api.Call[[]model.PathRule](ctx, c.Transport, "POST", "/api/analytics/rules", nil, body)
+	return api.Call[[]model.PathRule](ctx, c.Transport, api.POST, "/api/analytics/rules", nil, body)
+}
+
+// SaveAssistant calls PUT /api/assistant.
+func (c *Client) SaveAssistant(ctx context.Context, body model.AssistantSave) (model.Assistant, error) {
+	return api.Call[model.Assistant](ctx, c.Transport, api.PUT, "/api/assistant", nil, body)
 }
 
 // SaveClusterActions calls PUT /api/cluster/actions.
 func (c *Client) SaveClusterActions(ctx context.Context, body contract.ActionList) ([]model.NodeAction, error) {
-	return api.Call[[]model.NodeAction](ctx, c.Transport, "PUT", "/api/cluster/actions", nil, body)
+	return api.Call[[]model.NodeAction](ctx, c.Transport, api.PUT, "/api/cluster/actions", nil, body)
 }
 
 // SaveClusterMonitor calls PUT /api/cluster/monitors.
 func (c *Client) SaveClusterMonitor(ctx context.Context, body model.Monitor) (model.Monitor, error) {
-	return api.Call[model.Monitor](ctx, c.Transport, "PUT", "/api/cluster/monitors", nil, body)
+	return api.Call[model.Monitor](ctx, c.Transport, api.PUT, "/api/cluster/monitors", nil, body)
 }
 
 // SaveComposeTemplate calls POST /api/deploy/templates.
 func (c *Client) SaveComposeTemplate(ctx context.Context, body templates.Template) (model.DeployTemplate, error) {
-	return api.Call[model.DeployTemplate](ctx, c.Transport, "POST", "/api/deploy/templates", nil, body)
+	return api.Call[model.DeployTemplate](ctx, c.Transport, api.POST, "/api/deploy/templates", nil, body)
 }
 
 // SaveDeployGroup calls POST /api/deploy/groups.
 func (c *Client) SaveDeployGroup(ctx context.Context, body groups.Group) (model.DeployGroup, error) {
-	return api.Call[model.DeployGroup](ctx, c.Transport, "POST", "/api/deploy/groups", nil, body)
+	return api.Call[model.DeployGroup](ctx, c.Transport, api.POST, "/api/deploy/groups", nil, body)
 }
 
 // SaveEventDestination calls PUT /api/webhooks.
 func (c *Client) SaveEventDestination(ctx context.Context, body model.Webhook) (model.Webhook, error) {
-	return api.Call[model.Webhook](ctx, c.Transport, "PUT", "/api/webhooks", nil, body)
+	return api.Call[model.Webhook](ctx, c.Transport, api.PUT, "/api/webhooks", nil, body)
 }
 
 // SaveHealthIncidentReport calls PUT /api/checks/incidents/{id}.
 func (c *Client) SaveHealthIncidentReport(ctx context.Context, id string, body model.HealthIncidentReport) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "PUT", api.Path("/api/checks/incidents/{id}", id), nil, body)
+	_, err := api.Call[api.None](ctx, c.Transport, api.PUT, api.Path("/api/checks/incidents/{id}", id), nil, body)
 	return err
 }
 
 // SaveHealthIncidentUpdate calls PUT /api/checks/incidents/updates/{id}.
 func (c *Client) SaveHealthIncidentUpdate(ctx context.Context, id string, body model.HealthIncidentUpdateEdit) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "PUT", api.Path("/api/checks/incidents/updates/{id}", id), nil, body)
+	_, err := api.Call[api.None](ctx, c.Transport, api.PUT, api.Path("/api/checks/incidents/updates/{id}", id), nil, body)
 	return err
 }
 
 // SaveMachineEnvironment calls PUT /api/cluster/env.
 func (c *Client) SaveMachineEnvironment(ctx context.Context, body env.Vars) (env.Saved, error) {
-	return api.Call[env.Saved](ctx, c.Transport, "PUT", "/api/cluster/env", nil, body)
+	return api.Call[env.Saved](ctx, c.Transport, api.PUT, "/api/cluster/env", nil, body)
+}
+
+// SaveRegistryCleanUp calls PUT /api/registries/retention.
+func (c *Client) SaveRegistryCleanUp(ctx context.Context, body model.RegistryRetention) (model.RegistryRetention, error) {
+	return api.Call[model.RegistryRetention](ctx, c.Transport, api.PUT, "/api/registries/retention", nil, body)
 }
 
 // SaveSecret calls PUT /api/secrets/values.
 func (c *Client) SaveSecret(ctx context.Context, body model.Secret) (model.Secret, error) {
-	return api.Call[model.Secret](ctx, c.Transport, "PUT", "/api/secrets/values", nil, body)
+	return api.Call[model.Secret](ctx, c.Transport, api.PUT, "/api/secrets/values", nil, body)
 }
 
 // SaveSecretEnvironment calls POST /api/secrets/envs.
 func (c *Client) SaveSecretEnvironment(ctx context.Context, body model.Env) (model.Env, error) {
-	return api.Call[model.Env](ctx, c.Transport, "POST", "/api/secrets/envs", nil, body)
+	return api.Call[model.Env](ctx, c.Transport, api.POST, "/api/secrets/envs", nil, body)
 }
 
 // SaveSecretWorkspace calls POST /api/secrets.
 func (c *Client) SaveSecretWorkspace(ctx context.Context, body model.Workspace) (model.Workspace, error) {
-	return api.Call[model.Workspace](ctx, c.Transport, "POST", "/api/secrets", nil, body)
+	return api.Call[model.Workspace](ctx, c.Transport, api.POST, "/api/secrets", nil, body)
 }
 
 // SecretEnvironments calls GET /api/secrets/envs.
 func (c *Client) SecretEnvironments(ctx context.Context, query envs.Query) ([]model.Env, error) {
-	return api.Call[[]model.Env](ctx, c.Transport, "GET", "/api/secrets/envs", query, nil)
+	return api.Call[[]model.Env](ctx, c.Transport, api.GET, "/api/secrets/envs", query, nil)
 }
 
 // SecretKeys calls GET /api/secrets/keys.
 func (c *Client) SecretKeys(ctx context.Context) ([]model.APIKey, error) {
-	return api.Call[[]model.APIKey](ctx, c.Transport, "GET", "/api/secrets/keys", nil, nil)
+	return api.Call[[]model.APIKey](ctx, c.Transport, api.GET, "/api/secrets/keys", nil, nil)
 }
 
 // SecretWorkspaces calls GET /api/secrets.
 func (c *Client) SecretWorkspaces(ctx context.Context) ([]model.Workspace, error) {
-	return api.Call[[]model.Workspace](ctx, c.Transport, "GET", "/api/secrets", nil, nil)
+	return api.Call[[]model.Workspace](ctx, c.Transport, api.GET, "/api/secrets", nil, nil)
 }
 
 // Secrets calls GET /api/secrets/values.
 func (c *Client) Secrets(ctx context.Context, query values.Query) ([]model.Secret, error) {
-	return api.Call[[]model.Secret](ctx, c.Transport, "GET", "/api/secrets/values", query, nil)
+	return api.Call[[]model.Secret](ctx, c.Transport, api.GET, "/api/secrets/values", query, nil)
 }
 
 // SetAccountS3Keys calls PUT /api/cloud/accounts/s3.
 func (c *Client) SetAccountS3Keys(ctx context.Context, body accounts.S3Request) error {
-	_, err := api.Call[api.None](ctx, c.Transport, "PUT", "/api/cloud/accounts/s3", nil, body)
+	_, err := api.Call[api.None](ctx, c.Transport, api.PUT, "/api/cloud/accounts/s3", nil, body)
 	return err
 }
 
 // Settings calls GET /api/settings.
 func (c *Client) Settings(ctx context.Context) (model.Settings, error) {
-	return api.Call[model.Settings](ctx, c.Transport, "GET", "/api/settings", nil, nil)
+	return api.Call[model.Settings](ctx, c.Transport, api.GET, "/api/settings", nil, nil)
 }
 
 // StartDeploy calls POST /api/deploy.
 func (c *Client) StartDeploy(ctx context.Context, body deploy.Start) (model.DeployRun, error) {
-	return api.Call[model.DeployRun](ctx, c.Transport, "POST", "/api/deploy", nil, body)
+	return api.Call[model.DeployRun](ctx, c.Transport, api.POST, "/api/deploy", nil, body)
 }
 
 // StorageObjects calls GET /api/cloud/storage/objects.
 func (c *Client) StorageObjects(ctx context.Context, query storage.ObjectQuery) (storage.Contents, error) {
-	return api.Call[storage.Contents](ctx, c.Transport, "GET", "/api/cloud/storage/objects", query, nil)
+	return api.Call[storage.Contents](ctx, c.Transport, api.GET, "/api/cloud/storage/objects", query, nil)
 }
 
 // Summary calls GET /api/summary.
 func (c *Client) Summary(ctx context.Context) (model.Summary, error) {
-	return api.Call[model.Summary](ctx, c.Transport, "GET", "/api/summary", nil, nil)
+	return api.Call[model.Summary](ctx, c.Transport, api.GET, "/api/summary", nil, nil)
 }
 
 // TakeMachineSnapshot calls POST /api/cluster/provider/snapshots.
 func (c *Client) TakeMachineSnapshot(ctx context.Context, body provider.SnapshotRequest) (vultr.Snapshot, error) {
-	return api.Call[vultr.Snapshot](ctx, c.Transport, "POST", "/api/cluster/provider/snapshots", nil, body)
+	return api.Call[vultr.Snapshot](ctx, c.Transport, api.POST, "/api/cluster/provider/snapshots", nil, body)
 }
 
 // TestEventDestination calls POST /api/webhooks/test.
 func (c *Client) TestEventDestination(ctx context.Context, body webhooks.TestRequest) (webhooks.TestResult, error) {
-	return api.Call[webhooks.TestResult](ctx, c.Transport, "POST", "/api/webhooks/test", nil, body)
+	return api.Call[webhooks.TestResult](ctx, c.Transport, api.POST, "/api/webhooks/test", nil, body)
 }
 
 // Trace calls GET /api/traces/{id}.
 func (c *Client) Trace(ctx context.Context, id string) (model.Trace, error) {
-	return api.Call[model.Trace](ctx, c.Transport, "GET", api.Path("/api/traces/{id}", id), nil, nil)
+	return api.Call[model.Trace](ctx, c.Transport, api.GET, api.Path("/api/traces/{id}", id), nil, nil)
 }
 
 // UpdateClusterNode calls PUT /api/cluster/{id}.
 func (c *Client) UpdateClusterNode(ctx context.Context, id string, body model.Node) (model.Node, error) {
-	return api.Call[model.Node](ctx, c.Transport, "PUT", api.Path("/api/cluster/{id}", id), nil, body)
+	return api.Call[model.Node](ctx, c.Transport, api.PUT, api.Path("/api/cluster/{id}", id), nil, body)
 }
 
 // UpdateConfiguration calls PUT /api/config.
 func (c *Client) UpdateConfiguration(ctx context.Context, body config2.Values) (config.State, error) {
-	return api.Call[config.State](ctx, c.Transport, "PUT", "/api/config", nil, body)
+	return api.Call[config.State](ctx, c.Transport, api.PUT, "/api/config", nil, body)
 }
 
 // UpdateHealthCheck calls PUT /api/checks/{id}.
 func (c *Client) UpdateHealthCheck(ctx context.Context, id string, body model.HealthCheck) (model.HealthCheck, error) {
-	return api.Call[model.HealthCheck](ctx, c.Transport, "PUT", api.Path("/api/checks/{id}", id), nil, body)
+	return api.Call[model.HealthCheck](ctx, c.Transport, api.PUT, api.Path("/api/checks/{id}", id), nil, body)
 }
 
 // UpdateSettings calls PUT /api/settings.
 func (c *Client) UpdateSettings(ctx context.Context, body model.Settings) (model.Settings, error) {
-	return api.Call[model.Settings](ctx, c.Transport, "PUT", "/api/settings", nil, body)
+	return api.Call[model.Settings](ctx, c.Transport, api.PUT, "/api/settings", nil, body)
 }
 
 // UpdateState calls GET /api/update.
 func (c *Client) UpdateState(ctx context.Context) (release.State, error) {
-	return api.Call[release.State](ctx, c.Transport, "GET", "/api/update", nil, nil)
+	return api.Call[release.State](ctx, c.Transport, api.GET, "/api/update", nil, nil)
 }
 
 // UpdateView calls PUT /api/views/{id}.
 func (c *Client) UpdateView(ctx context.Context, id string, body model.View) (model.View, error) {
-	return api.Call[model.View](ctx, c.Transport, "PUT", api.Path("/api/views/{id}", id), nil, body)
+	return api.Call[model.View](ctx, c.Transport, api.PUT, api.Path("/api/views/{id}", id), nil, body)
 }
 
 // ViewCatalogue calls GET /api/views/catalogue.
 func (c *Client) ViewCatalogue(ctx context.Context) (contract.Catalogue, error) {
-	return api.Call[contract.Catalogue](ctx, c.Transport, "GET", "/api/views/catalogue", nil, nil)
+	return api.Call[contract.Catalogue](ctx, c.Transport, api.GET, "/api/views/catalogue", nil, nil)
 }
 
 // ViewData calls GET /api/views/data.
 func (c *Client) ViewData(ctx context.Context, query contract.ViewDataQuery) (model.Frame, error) {
-	return api.Call[model.Frame](ctx, c.Transport, "GET", "/api/views/data", query, nil)
+	return api.Call[model.Frame](ctx, c.Transport, api.GET, "/api/views/data", query, nil)
+}
+
+// ViewRecipes calls GET /api/views/recipes.
+func (c *Client) ViewRecipes(ctx context.Context) ([]model.Recipe, error) {
+	return api.Call[[]model.Recipe](ctx, c.Transport, api.GET, "/api/views/recipes", nil, nil)
 }
 
 // Views calls GET /api/views.
 func (c *Client) Views(ctx context.Context) ([]model.View, error) {
-	return api.Call[[]model.View](ctx, c.Transport, "GET", "/api/views", nil, nil)
+	return api.Call[[]model.View](ctx, c.Transport, api.GET, "/api/views", nil, nil)
 }
 
 // WriteLog calls POST /api/logs.
 func (c *Client) WriteLog(ctx context.Context, body contract.LogInput) (contract.Accepted, error) {
-	return api.Call[contract.Accepted](ctx, c.Transport, "POST", "/api/logs", nil, body)
+	return api.Call[contract.Accepted](ctx, c.Transport, api.POST, "/api/logs", nil, body)
 }

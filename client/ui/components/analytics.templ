@@ -23,8 +23,8 @@ templ AnalyticsStat() {
 	<template data-analytics-stat-template>
 		@card.Card(card.Props{Size: card.SizeSm}) {
 			@card.Content() {
-				<p data-stat-label class="text-xs font-semibold uppercase tracking-[.16em] text-muted-foreground"></p>
-				<p data-stat-value class="mt-2 text-3xl font-semibold tabular-nums tracking-tight">—</p>
+				<p data-stat-label class="text-sm font-medium text-muted-foreground"></p>
+				<p data-stat-value class="mt-1 text-[1.75rem] leading-9 font-semibold tabular-nums">—</p>
 				<!-- One line under the number, and it is empty until there is a
 				     previous window to compare against: a strip that reserved
 				     room for a delta it never has is four tiles of blank space. -->
@@ -55,9 +55,9 @@ templ AnalyticsGrid() {
 	<template data-analytics-head-template>
 		<!-- A button, because the whole heading is the target: a caret somebody
 		     has to hit is a sort nobody uses. -->
-		<button type="button" class="flex min-w-0 items-center gap-1 py-2 text-xs font-semibold uppercase tracking-[.12em] text-muted-foreground transition-colors hover:text-foreground">
+		<button type="button" class="flex min-w-0 items-center gap-1 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
 			<span data-head-label class="truncate"></span>
-			<span data-head-arrow class="text-[0.65rem] leading-none"></span>
+			<span data-head-arrow class="text-xs leading-none"></span>
 		</button>
 	</template>
 	<!-- The whole row is the disclosure, chevron included: a 14-pixel arrow is a
@@ -111,7 +111,7 @@ templ AnalyticsFold() {
 		<div data-analytics-fold class="border-t border-border/60 bg-muted/20 px-4 py-4">
 			<div class="grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
 				<div class="min-w-0">
-					<p class="text-xs font-semibold uppercase tracking-[.12em] text-muted-foreground">Page views and sessions</p>
+					<p class="text-sm font-medium text-muted-foreground">Page views and sessions</p>
 					<!-- A fixed height, because the chart is drawn into an empty
 					     box after the row is already open: a host that sized
 					     itself to its contents would open at nothing and jump
@@ -121,11 +121,11 @@ templ AnalyticsFold() {
 					<!-- Under the chart rather than beside the actions, because
 					     it lands from the same read the chart does and the two
 					     of them arrive together. -->
-					<p class="mt-5 text-xs font-semibold uppercase tracking-[.12em] text-muted-foreground">Where they came from</p>
+					<p class="mt-5 text-sm font-medium text-muted-foreground">Where they came from</p>
 					<div data-fold-sources class="mt-2 space-y-0.5"></div>
 				</div>
 				<div class="min-w-0">
-					<p class="text-xs font-semibold uppercase tracking-[.12em] text-muted-foreground">Actions on this path</p>
+					<p class="text-sm font-medium text-muted-foreground">Actions on this path</p>
 					<div data-fold-actions class="mt-2 space-y-0.5"></div>
 				</div>
 			</div>
@@ -136,7 +136,7 @@ templ AnalyticsFold() {
 			     the set it named would be stale by the time it was opened. -->
 			<div class="mt-4 flex justify-end border-t border-border/60 pt-3">
 				<a data-fold-traces href="/traces" class="text-xs font-medium text-primary underline-offset-4 hover:underline">
-					Open these sessions in traces →
+					Open these sessions in traces
 				</a>
 			</div>
 		</div>
@@ -176,10 +176,6 @@ templ AnalyticsFold() {
 // and the grid is what somebody opened this page for — an editor above it is an
 // editor standing in front of the thing it edits.
 //
-// A checkbox and a sibling selector, like MachineDialog: guard serves no
-// interactive shadcn bundle, so anything else here is a modal hand-built out of
-// divs. It costs no JavaScript and has nothing to re-hydrate after a navigation.
-//
 // The slots client/public/analytics.js fills:
 //
 //	data-analytics-actions            the two groups: pinned, then discovered
@@ -216,7 +212,7 @@ templ AnalyticsControls() {
 		<div data-analytics-action class="flex flex-wrap items-center gap-2 rounded-lg border border-border/60 px-3 py-2">
 			<span class="flex min-w-0 flex-1 flex-col">
 				<span data-action-row-name class="truncate font-mono text-xs"></span>
-				<span data-action-row-seen class="truncate text-[.65rem] text-muted-foreground"></span>
+				<span data-action-row-seen class="truncate text-xs text-muted-foreground"></span>
 			</span>
 			<span data-action-row-events class="shrink-0 text-xs tabular-nums text-muted-foreground"></span>
 			<span data-action-move class="flex shrink-0 items-center gap-1">
@@ -225,14 +221,14 @@ templ AnalyticsControls() {
 					Size:       button.SizeIconXs,
 					Attributes: templ.Attributes{"data-action-up": true, "aria-label": "Move this column left"},
 				}) {
-					↑
+					@ui.Icon("chevron", "size-4 rotate-180")
 				}
 				@button.Button(button.Props{
 					Variant:    button.VariantOutline,
 					Size:       button.SizeIconXs,
 					Attributes: templ.Attributes{"data-action-down": true, "aria-label": "Move this column right"},
 				}) {
-					↓
+					@ui.Icon("chevron", "size-4")
 				}
 			</span>
 			@button.Button(button.Props{
@@ -280,7 +276,7 @@ templ AnalyticsControls() {
 		     against the paths that actually arrived. -->
 		<div class="space-y-2">
 			<div class="flex flex-wrap items-baseline justify-between gap-3">
-				<h3 class="text-xs font-semibold uppercase tracking-[.16em] text-muted-foreground">What it would do</h3>
+				<h3 class="text-sm font-semibold">What it would do</h3>
 				<span data-rules-summary class="text-xs text-muted-foreground"></span>
 			</div>
 			<div data-analytics-preview class="max-h-64 space-y-0.5 overflow-y-auto rounded-lg border border-border/60 p-2"></div>
@@ -313,14 +309,14 @@ templ AnalyticsControls() {
 					Size:       button.SizeIconXs,
 					Attributes: templ.Attributes{"data-rule-up": true, "aria-label": "Try this rule earlier"},
 				}) {
-					↑
+					@ui.Icon("chevron", "size-4 rotate-180")
 				}
 				@button.Button(button.Props{
 					Variant:    button.VariantOutline,
 					Size:       button.SizeIconXs,
 					Attributes: templ.Attributes{"data-rule-down": true, "aria-label": "Try this rule later"},
 				}) {
-					↓
+					@ui.Icon("chevron", "size-4")
 				}
 				@button.Button(button.Props{
 					Variant:    button.VariantGhost,
@@ -342,55 +338,22 @@ templ AnalyticsControls() {
 	</template>
 }
 
-// AnalyticsControlOpen is the label that opens one of them. Separate from the
-// dialog so the page can put the control beside the grid it changes while the
-// dialogs sit at the end of the document, out of the reading order.
+// AnalyticsControlOpen is the button that opens one of them. Separate from the
+// sheet so the page can put the control beside the grid it changes while the
+// sheets sit at the end of the document, out of the reading order.
 templ AnalyticsControlOpen(target, label string) {
-	<label
-		for={ target }
-		class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
-	>
+	@SheetOpen(target, button.Props{Variant: button.VariantOutline, Size: button.SizeSm}) {
 		{ label }
-	</label>
+	}
 }
 
-// analyticsDialog is the chrome both controls wear: a checkbox, a backdrop that
-// closes it, and a scrolling body. The header is where the sentence explaining
-// what the dialog decides goes, because the alternative is a paragraph above
+// analyticsDialog is the sheet both controls wear. The sentence explaining what
+// it decides is its description, because the alternative is a paragraph above
 // the first control that pushes the controls out of sight.
 templ analyticsDialog(id, title, lede string) {
-	<!-- The wrapper is load-bearing, and this page is the first thing in guard
-	     with two of these on it: `peer-checked:` compiles to a general sibling
-	     selector, so with nothing to scope it to, opening either checkbox opens
-	     every panel declared after it — both dialogs at once, the second one on
-	     top of the first. -->
-	<div>
-		<input id={ id } type="checkbox" class="peer sr-only"/>
-		<div class="fixed inset-0 z-50 hidden place-items-center overflow-y-auto p-4 peer-checked:grid">
-			<label for={ id } aria-label="Close" class="absolute inset-0 bg-black/70"></label>
-			<div
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby={ id + "-title" }
-				class="relative z-10 w-full max-w-3xl rounded-2xl border border-border bg-card text-card-foreground shadow-2xl"
-			>
-				<div class="flex items-start justify-between gap-4 border-b border-border p-5">
-					<div>
-						<h2 id={ id + "-title" } class="text-lg font-semibold tracking-tight">{ title }</h2>
-						<p class="mt-1 text-sm text-muted-foreground">{ lede }</p>
-					</div>
-					<label
-						for={ id }
-						aria-label="Close"
-						class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
-					>
-						@ui.Icon("close", "size-4")
-					</label>
-				</div>
-				<div class="max-h-[70dvh] space-y-6 overflow-y-auto p-5">
-					{ children... }
-				</div>
-			</div>
-		</div>
-	</div>
+	@Sheet(SheetProps{Name: id, Title: title, Description: lede, Wide: true}) {
+		@SheetBody("space-y-6") {
+			{ children... }
+		}
+	}
 }

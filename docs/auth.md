@@ -26,7 +26,7 @@ client/pages/settings/security/ the page these values are set on
 
 
 Everything below is configured from **Settings → Security**, which is where these
-ten values live — the two providers, the always-admin addresses, the public base
+ten values live — the two providers, the super admin, the public base
 URL and the session lifetime. They are rows of the same catalogue as the rest of
 guard's environment (see [configuration](config.md)); they have their own page
 because they decide who may open the dashboard rather than how it behaves.
@@ -42,9 +42,9 @@ somebody who set one and forgot the other meant to close the door.
 
 **The provider says who you are; the members list says whether you may come
 in.** An OAuth provider will happily prove that a complete stranger owns their
-own Google account. That is identity, not authorization. The allowlist is the
-`auth_members` table plus whatever `GUARD_ADMIN_EMAIL` names, and it is the only
-thing that decides.
+own Google account. That is identity, not authorization. Somebody gets in
+because they were **invited**: a row in `auth_members`, or an address in
+`GUARD_ADMIN_EMAIL`. Nothing else decides.
 
 **The session is guard's, not the provider's.** Guard asks for an identity token
 once, verifies it, and issues its own cookie. It keeps no access token and asks
@@ -63,7 +63,7 @@ a stolen copy of `guard.db` proves who signed in and grants nothing.
 | `GUARD_APPLE_KEY_ID` | the Sign in with Apple key's id |
 | `GUARD_APPLE_PRIVATE_KEY` | the contents of the `.p8` file |
 | `GUARD_APPLE_PRIVATE_KEY_FILE` | or a path to it, which is easier to deploy |
-| `GUARD_ADMIN_EMAIL` | one address, or several separated by commas |
+| `GUARD_ADMIN_EMAIL` | the super admin's address; any more, after commas, are admins |
 | `GUARD_AUTH_BASE_URL` | `https://guard.example.com` — set this behind a proxy |
 | `GUARD_AUTH_SESSION_TTL` | a Go duration; `168h` (seven days) by default |
 
@@ -130,7 +130,7 @@ list.
    particular sign-in generated. The nonce is the one that catches the
    interesting attack: without it, a token minted for another session of the
    same application is a valid login here.
-5. The address is looked up on the members list. If it is there, guard issues
+5. The address is looked up on the members list. If it was invited, guard issues
    its own session cookie and the browser lands on the page it was originally
    asking for.
 
@@ -140,21 +140,61 @@ screen that prints whatever `?error=` says is a phishing surface.
 
 ## Who may do what
 
-Two roles, and the line between them is the only one guard has ever needed:
+Three roles, and one instance has one list of people: there is nothing to
+switch between.
 
-- a **member** reads everything the dashboard shows;
-- an **admin** can also change things — retention, machines, cloud accounts, and
-  the members list itself.
+- There is **one super admin**, the person the instance belongs to: the first
+  address in `GUARD_ADMIN_EMAIL`. Nobody can remove them or change what they
+  are, and it is not a role anybody can give (`model.Member.Validate` refuses
+  it).
+- An **admin** changes things: retention, machines, cloud accounts, deploys, and
+  who is invited.
+- A **member** reads everything the dashboard shows.
 
 Endpoints already declared `Roles: []string{"admin"}` for every write, so with
 sign-in on that declaration starts meaning "an admin", and with sign-in off it
 keeps meaning what it did: `GUARD_TOKEN`, or a warning that write endpoints are
 open.
 
-`GUARD_ADMIN_EMAIL` is checked beside the table rather than seeded into it. It
-is always an admin, it is listed on the members page but cannot be edited there,
-and it is the way back in when the last stored admin removes themselves. An
-instance with an empty database still has somebody who can sign in.
+`GUARD_ADMIN_EMAIL` is checked beside the table rather than seeded into it, so
+its addresses are listed on the members page and cannot be edited there, and an
+instance with an empty database still has somebody who can sign in. More than
+one is allowed because it always was: those after the first are admins nobody
+can remove from the page.
+
+**Only the super admin may change that setting**, once there is one
+(`Service.MayNameSuperAdmin`, asked by `PUT /api/config`; the row is read-only
+for everybody else). Otherwise any admin could type themselves in. It says who
+does what and is not a wall: `GUARD_TOKEN` is a machine and is let through, an
+admin can restore a backup, which replaces the list and the settings together,
+and an admin has a terminal on the machines guard watches.
+
+**Signing in cannot be switched on without a super admin.** Nobody has been
+invited on the day it is switched on, so the save is refused rather than
+leaving a login page nobody gets past. An instance set up before there was one
+keeps running on the admins it invited, and the members page says that nobody
+is the super admin.
+
+## Inviting somebody
+
+**Settings, Members, Invite**: an address and a role. The row is the invitation,
+and it is marked **Invited** until the address signs in for the first time.
+
+Guard sends no email. It has no mail server, and asking for one to send four
+messages a year is a bad trade, so it hands over the link to pass on: copied, or
+opened as a message in whoever is inviting's own mail program. The link is the
+login page and carries nothing, because it is not what lets anybody in. The
+provider proves the address and the list says it was invited, so a forwarded
+link is worth nothing to whoever it reaches.
+
+An invitation is withdrawn from the row's menu, which is the same call as
+removing a member: the row was all the invitation there was. Nobody can remove
+themselves or change their own role, because both are a door closing behind the
+person who pressed the button.
+
+Whoever is signed in is the picture at the end of the top bar: their name, their
+address, what they are, and the way out. Google sends a picture and Apple never
+does, so there are initials under it.
 
 The member is looked up **per request** rather than trusted from the session
 row, which is what makes a removal take effect immediately: the cookie still
@@ -188,13 +228,14 @@ into an HTML form, which a `fetch` would follow and paste into the dashboard.
 that expires mid-shift surfaces as a login screen rather than as seven panels
 failing at once.
 
-## The two tables
+## The tables
 
 ```sql
 auth_sessions(token_hash PK, provider, subject, email, name, picture,
               created_at_ns, expires_at_ns)
 auth_states(state PK, provider, nonce, redirect_uri, next, expires_at_ns)
-auth_members(email PK, role, name, provider, added_by, added_at_ns, last_seen_ns)
+auth_members(email PK, role, name, provider, picture, added_by, added_at_ns,
+             last_seen_ns)
 ```
 
 Neither of the first two holds a secret. Sessions are keyed by hash; a state is

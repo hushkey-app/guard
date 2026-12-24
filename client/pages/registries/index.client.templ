@@ -1,7 +1,6 @@
 package registries
 
 import (
-	"github.com/axadrn/shadcn-templ/v2/components/alert"
 	"github.com/hushkey-app/guard/client/lifecycle"
 	"github.com/hushkey-app/guard/client/ui"
 	"github.com/hushkey-app/guard/client/ui/components"
@@ -14,19 +13,10 @@ templ Head() {
 
 templ Page() {
 	<section class="space-y-6">
-		<div class="relative">
-			@ui.SignalHeading("Registries")
-			<div class="mt-4 flex items-center gap-2 md:absolute md:right-0 md:top-0 md:mt-0">
-				@components.RegistryActions()
-			</div>
-		</div>
 		@components.RegistryExplorer()
 		@components.ConfirmDialog()
-		@alert.Alert() {
-			@alert.Title() {
-				Where the credentials live
-			}
-			@alert.Description() {
+		@ui.Note("Where the credentials live") {
+			<p>
 				Guard stores one account API key per provider account, sealed like the SSH
 				passwords, and every request here is made from the server — the browser never
 				holds a credential. Add or remove keys under Settings → Cloud accounts.
@@ -35,7 +25,16 @@ templ Page() {
 				subscription behind them. Only accounts whose provider can order a registry
 				are offered one: a managed registry that comes with the account is not a thing
 				guard can create or cancel.
-			}
+			</p>
+		}
+		@ui.Note("How clean-up keeps a registry under its plan") {
+			<p>
+				A full registry refuses every push, so guard can keep one under a share of its
+				plan. Clean-up looks every hour and, once the registry is over the line, removes
+				the images no tag points at and then the oldest, until the rest fits. It never
+				removes an image running on one of your machines or the one a machine would go
+				back to, and it is off until you turn it on.
+			</p>
 		}
 	</section>
 }

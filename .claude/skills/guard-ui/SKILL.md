@@ -33,8 +33,9 @@ shell is rendered once, by the server, on a cold load.
 
 **Route-dependent markup in the shell freezes** on whichever page was loaded
 first, and only a refresh corrects it. That is why the sidebar lives in
-`layout.templ`. The shell keeps only the detail drawer, the tooltip and
-`DrillRow` — furniture that is deliberately outside the outlet because it must
+`layout.templ`. The shell keeps only the detail drawer, the tooltip, the
+Ask sheet and the templates it draws with (`PanelBodies`, `SpanRow`, `DrillRow`,
+`FindingTemplate`) — furniture that is deliberately outside the outlet because it must
 survive a navigation.
 
 The exceptions that legitimately stay in the shell are maintained by the client
@@ -73,55 +74,85 @@ class argument, never with a `width` attribute.
 `client/ui/nav.go` owns the order and the grouping; the route table owns the
 labels, so renaming a page renames its row.
 
-- `navOrder` — groups, each with a heading (`Watch`, `Signals`,
-  `Infrastructure`). The heading is the divider: at eight rows a word separates
-  the groups better than a rule does.
+- `navOrder` — groups (`Watch`, `Signals`, `Infrastructure`). The heading is the
+  divider, so the first group draws none: there is nothing above it to divide.
+  Settings is the row at the foot, and its sections are a list inside the page.
 - `navIcons` — pattern → icon name. No entry falls back to `dot`.
 - A route in the table but not in `navOrder` joins the last group rather than
   vanishing. Dropping off the sidebar is the worse failure: the page still
   exists and is simply unreachable.
 
 `ui.NavLink` marks the active row with `aria-current` and styles from it —
-never with a class computed at render time. The active rail is a
-`before:` pseudo-element so it cannot shift the icon and label by a pixel when
-it appears. `router.Under`, not `==`, so `/logs` stays lit on `/logs/42`.
+never with a class computed at render time. `router.Under`, not `==`, so `/logs`
+stays lit on `/logs/42` — and the browser runtime keeps the same rule after a
+navigation, so a link that must match exactly (the settings sections, which all
+sit under `/settings`) carries `data-active="exact"`.
 
-## Modals, drawers, disclosures
+## The frame
 
-Guard serves **no interactive shadcn bundle**, so dialog/popover/select are not
-available. Every overlay here is native:
+A rail, a top bar, one pane that scrolls. All three are in `layout.templ`.
+
+- **The bar names the page.** `client/ui/masthead.go` holds each route's title and
+  one sentence (under sixty characters, starting with the verb). The page starts
+  with its content: no heading, no lede, no eyebrow.
+- **The bar holds the page's buttons.** `pageActions` in `layout.templ` picks them
+  by route; `components/page_actions.templ` draws them, or the page's own file
+  does (`DeployActions`, `AlertActions`). One filled button: what the page is for.
+  Wrap a label in `@ActionLabel` and it folds to its icon on a phone — which is why
+  every one of them has an icon.
+- **The bar ends in the account**, when signing in is on: `profile` in
+  `layout.templ`, a picture or initials (`ui.Avatar`) over a menu. It is there on
+  every page, so a page's own buttons stop before it. What only an admin may do is
+  left out for a member, not offered and refused: `viewer.IsAdmin()`.
+- **A list is rows in one bordered box**, one line each, figures in fixed columns.
+  One press on the row, the rest in its `⋯` menu (`rowMenu`, `menuItem`).
+
+Type is Inter: 14px body, 13px for labels and help, 16px for a section heading,
+22px for a sheet's title, 12px for metadata. Sentence case everywhere. The
+colours are tokens in `client/styles/app.css`; amber (`wait-bg`, `wait-text`) means
+"waiting on somebody" and nothing else.
+
+## Overlays
+
+There is one, `client/ui/components/sheet.templ`: a native `<dialog data-sheet>`
+docked to the right. The focus trap, Escape, the inert page and the top layer are
+the browser's.
+
+Three things only wear its look, and are not examples to copy: the signal detail
+drawer (in the shell, because it outlives a navigation), the panel builder (two
+panes and a live preview), and the phone's navigation drawer.
 
 | want | use | example |
 |---|---|---|
 | explanation, inline | `@ui.Note("title") { … }` — a `<details>` | the notes on `/cluster` |
-| modal / drawer | checkbox + `peer-checked:` sibling selector | `components.MachineDialog`, the nav drawer |
+| something to read or arrange | `Sheet` + `SheetBody` (+ `SheetFoot`) | `DeployTemplatesSheet` |
+| something to answer | `Wizard` + one `WizardPanel` per step | `DeployWizard` |
+| one question | `await askText({ title, label, … })` | naming a snapshot |
+| yes or no | `await ask({ title, body, confirm })` in `cluster.js` | deleting a rule |
+| what a row can do | `rowMenu` / `menuItem`, then `attachMenu(row, id)` | a template's row |
 
-No JavaScript, keyboard-operable, and nothing to re-hydrate after a navigation.
-A backdrop `<label for="…">` closes it. Do not put `backdrop-filter` on a
-full-viewport backdrop: the live dot behind it keeps it re-compositing.
+Open one with `@SheetOpen("name", …)` or `openSheet("name")`. Never `prompt()`,
+never `confirm()`, never a checkbox with a sibling selector, never a form at the
+foot of a page. `Wide` is for a table or an editor, `Full` for a column per
+environment, `Keep` for something shown once (a token): only its own buttons
+close it.
 
 ### Gate whatever fills a closed panel
 
 This is the one that has already cost us. `guard.js` and `cluster.js` find their
 work by asking whether the markup is present — `if (qs("[data-cluster-rows]"))`.
-A closed panel is `display:none`, and **`display:none` markup is still present**,
+A closed sheet is `display:none`, and **`display:none` markup is still present**,
 so it keeps answering yes.
 
-Moving the machine list into `MachineDialog` meant `render()` rebuilt one large
+Moving the machine list into a dialog meant `render()` rebuilt one large
 row per machine every three seconds into a dialog nobody had opened. It read as
 the whole page being slow, because it was.
 
 ```js
-const MACHINES_PANEL = "machine-dialog";
-function machinesPanelOpen() {
-  const toggle = document.getElementById(MACHINES_PANEL);
-  return !toggle || toggle.checked;   // no panel => the rows ARE the page
-}
+if (sheetOpen("machines")) { …rebuild the rows… }        // sheet.js
 
-if (machinesPanelOpen()) { …rebuild the rows… }
-
-document.addEventListener("change", (event) => {          // or it opens onto stale content
-  if (event.target?.id === MACHINES_PANEL && event.target.checked) render();
+document.addEventListener("guard:sheet", (event) => {    // or it opens onto stale content
+  if (event.detail.name === "machines") render();
 });
 ```
 
@@ -131,15 +162,24 @@ every `querySelector` in the app.
 
 ### Wizards
 
-Steps are radios plus sibling selectors — no JavaScript, and every `[data-…]`
-input stays in the DOM on every step, so the submit handler reads the form it
-always did. Two rules:
+`wizard("deploy", { start, enter(step), check(step), submit })` once, at module
+level; `openWizard("deploy", { step, free })` to show it. The markup and the module
+share the name and nothing else.
 
-- **Split by meaning, not by length.** `ClusterForm` is seven fields; it is two
-  steps because step two is optional and step one is not.
-- **Keep `required` fields on the first step**, and the submit button outside the
-  steps. A `required` field in a hidden step is one the browser refuses to focus
-  and refuses to explain.
+- **Split by meaning, not by length.** Adding a machine is four fields and two
+  steps, because the login is optional and the name is not. One question is one
+  step, and then the step row hides itself.
+- **End on a review when the act is worth being sure about.** It replaces the "are
+  you sure": each line has a Change that goes back to its step.
+- **Start where the first unanswered question is.** A press on a group's row
+  already says where, so it opens on what — unless nothing there can be deployed
+  to, and then the step with the reason on it is the answer. Editing passes
+  `free: true`: every step is open, because nothing is unanswered.
+- **`check` says what is wrong in words and names the control**, so the message is
+  under the field and the focus is in it. `data-invalid` is that sentence for the
+  plain cases (`required`, `pattern`, `min`).
+- **The submit button says what it will do**: "Deploy 1.42.0 to 3 machines", not
+  "Submit".
 
 ## Tailwind: the two things that silently do nothing
 

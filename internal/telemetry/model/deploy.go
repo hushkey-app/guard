@@ -54,11 +54,31 @@ type DeployGroup struct {
 	// sequential run then waits in silence, so the page says so where it is
 	// chosen.
 	WebhookID int64 `json:"webhook_id,omitempty"`
+	// VPC is set when the machines are not a list somebody keeps but whatever is
+	// on one private network. NodeIDs is then filled in by guard as machines
+	// come and go there, and a save that sends one is ignored.
+	VPC *DeployVPC `json:"vpc,omitempty"`
+	// LeftOut are the machines on that network this group does not deploy to.
+	// Kept as the exceptions rather than as the choices, so that a machine added
+	// to the network tomorrow is in the group.
+	LeftOut []int64 `json:"left_out,omitempty"`
 	// Nodes is the read side: enough of each machine to draw the group without
 	// a second request per member.
 	Nodes     []DeployMember `json:"nodes,omitempty"`
 	CreatedAt time.Time      `json:"created_at,omitempty"`
 	UpdatedAt time.Time      `json:"updated_at,omitempty"`
+}
+
+// DeployVPC is the private network a group is made of.
+type DeployVPC struct {
+	AccountID int64  `json:"account_id"`
+	ID        string `json:"id"`
+	// Name is what the network was called when guard last read it, kept so the
+	// group can still say what it is about while the provider is not answering.
+	Name string `json:"name"`
+	// Missing is a network the account no longer has. Decided on the way out,
+	// from what the account last said, and never stored.
+	Missing bool `json:"missing,omitempty"`
 }
 
 // DeployMember is one machine as a group draws it: who it is, and whether guard
@@ -239,8 +259,12 @@ type DeployRun struct {
 	FinishedAt time.Time `json:"finished_at,omitempty"`
 	// AwaitingSince is when the run stopped at a failure, and what the
 	// abandon deadline is measured from.
-	AwaitingSince time.Time        `json:"awaiting_since,omitempty"`
-	Instances     []DeployInstance `json:"instances"`
+	AwaitingSince time.Time `json:"awaiting_since,omitempty"`
+	// ImageGone says guard's own clean-up removed this image from its registry
+	// after the run. There is nothing left to pull, so the row offers neither
+	// the way back nor another go.
+	ImageGone bool             `json:"image_gone,omitempty"`
+	Instances []DeployInstance `json:"instances"`
 }
 
 // DeployInstance is one machine inside a run.
@@ -379,6 +403,19 @@ func ValidateTag(tag string) error {
 // and merge keys, and a second way for a file docker accepts to be refused
 // here. What guard writes is the text either way.
 var composeImage = regexp.MustCompile(`(?m)^[ \t]*image:[ \t]*["']?([^\s"']+)["']?[ \t]*$`)
+
+// ImagesNamedIn is every image a compose file names outright — the database
+// beside the application, or a worker pinned to a version — and not the one
+// guard fills the tag in for.
+func ImagesNamedIn(compose string) []string {
+	var out []string
+	for _, match := range composeImage.FindAllStringSubmatch(compose, -1) {
+		if !strings.Contains(match[1], "$") {
+			out = append(out, match[1])
+		}
+	}
+	return out
+}
 
 // tagRef is how a compose file says "the tag guard is deploying".
 var tagRef = regexp.MustCompile(`\$\{TAG(:-[^}]*)?\}|\$TAG\b`)
@@ -534,11 +571,14 @@ func ImageInCompose(compose string) (string, error) {
 		if !tagRef.MatchString(reference) {
 			continue
 		}
-		// Everything up to the tag is the repository. Split on the last colon,
-		// because a registry with a port has one too.
-		base := reference
-		if at := strings.LastIndex(reference, ":"); at > 0 {
-			base = reference[:at]
+		// Everything up to the tag is the repository. The variable is cut off
+		// first — ${TAG:-latest} has a colon of its own, and splitting on that
+		// one named a repository called "app:${TAG" that no registry owns — and
+		// then the last colon after the last slash, because a registry with a
+		// port has one too.
+		base := reference[:tagRef.FindStringIndex(reference)[0]]
+		if at := strings.LastIndex(base, ":"); at > strings.LastIndex(base, "/") {
+			base = base[:at]
 		}
 		if !found[base] {
 			found[base] = true

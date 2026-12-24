@@ -17,6 +17,12 @@
 - Interactive shadcn components (select, dialog, popover) need an upstream JS
   bundle this workflow does not serve. Guard uses **static components only** —
   filter controls are native elements wearing `cn-native-select`.
+- **One overlay: `components/sheet.templ`.** `Sheet` for something to read or
+  arrange, `Wizard` for something to answer, `AskSheet` for one question,
+  `rowMenu` for what a row can do. Opened by `SheetOpen` or by name from a module;
+  never a second kind of dialog.
+- **Text in markup must not start a line with `for`, `if` or `switch`**: templ
+  reads it as Go.
 
 Read `docs/shadcn-templ.md` — the offline digest of the exact beta pinned here.
 Do not guess React shadcn APIs.

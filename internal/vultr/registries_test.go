@@ -261,6 +261,7 @@ func TestVultrClaimsEverythingItImplements(t *testing.T) {
 	for name, claimed := range map[string]bool{
 		"registries":     described.Capabilities.Registries,
 		"registry maker": described.Capabilities.RegistryMaker,
+		"registry clean": described.Capabilities.RegistryClean,
 		"storage":        described.Capabilities.Storage,
 		"storage rename": described.Capabilities.StorageRename,
 		"storage keys":   described.Capabilities.StorageKeys,

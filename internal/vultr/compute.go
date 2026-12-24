@@ -58,6 +58,11 @@ type Instance struct {
 	Tags         []string  `json:"tags,omitempty"`
 	// MonthlyCost is what the plan bills, as the provider reports it.
 	MonthlyCost float64 `json:"monthly_cost,omitempty"`
+	// VPCs are the private networks it is attached to, by id, and FirewallGroup
+	// the rules in front of it. Ids only, because that is what this answer has:
+	// what they are called, and which address it holds in each, is network.go.
+	VPCs          []string `json:"vpc_ids,omitempty"`
+	FirewallGroup string   `json:"firewall_group_id,omitempty"`
 }
 
 // vultrInstance is the provider's shape, which is flatter and noisier than
@@ -81,6 +86,10 @@ type vultrInstance struct {
 	ServerStatus     string   `json:"server_status"`
 	DateCreated      string   `json:"date_created"`
 	Tags             []string `json:"tags"`
+	FirewallGroupID  string   `json:"firewall_group_id"`
+	VPCs             []struct {
+		ID string `json:"id"`
+	} `json:"vpcs"`
 }
 
 func (v vultrInstance) instance() Instance {
@@ -93,6 +102,12 @@ func (v vultrInstance) instance() Instance {
 		AllowedBandwidthGB: v.AllowedBandwidth,
 		Status:             v.Status, PowerStatus: v.PowerStatus, ServerStatus: v.ServerStatus,
 		Created: created, Tags: v.Tags,
+		FirewallGroup: v.FirewallGroupID,
+	}
+	for _, vpc := range v.VPCs {
+		if vpc.ID != "" {
+			out.VPCs = append(out.VPCs, vpc.ID)
+		}
 	}
 	// A machine mid-install reports 0.0.0.0. That is not an address anybody
 	// can use, and shown as one it is a link that fails.

@@ -44,6 +44,7 @@ import (
 	"github.com/axadrn/shadcn-templ/v2/components/button"
 	"github.com/axadrn/shadcn-templ/v2/components/card"
 	"github.com/hushkey-app/guard/client/lifecycle"
+	"github.com/hushkey-app/guard/client/ui"
 	"github.com/hushkey-app/guard/client/ui/components"
 )
 
@@ -109,7 +110,11 @@ func Page() templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div><p class=\"text-xs font-semibold uppercase tracking-[.22em] text-primary\">This instance</p><h2 class=\"mt-2 text-2xl font-semibold tracking-tight\">Version</h2><p class=\"mt-2 text-muted-foreground\">Guard asks the release repository on its own timer. Check now if you would rather not wait for it.</p></div>")
+			templ_7745c5c3_Err = ui.Section("Version", "Guard asks the release repository on its own timer. Check now if you would rather not wait.").Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -137,7 +142,7 @@ func Page() templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<dl data-info-version class=\"grid gap-x-6 gap-y-4 sm:grid-cols-2\"><div><dt class=\"text-xs font-medium uppercase tracking-wider text-muted-foreground\">Running</dt><dd data-info-current class=\"mt-1 font-mono text-sm tabular-nums\">—</dd></div><div><dt class=\"text-xs font-medium uppercase tracking-wider text-muted-foreground\">Latest release</dt><dd class=\"mt-1 font-mono text-sm tabular-nums\"><a data-info-latest href=\"#\" target=\"_blank\" rel=\"noreferrer noopener\" class=\"hover:underline\">—</a></dd></div><div><dt class=\"text-xs font-medium uppercase tracking-wider text-muted-foreground\">Last checked</dt><dd data-info-checked class=\"mt-1 text-sm text-muted-foreground\">never</dd></div><div><dt class=\"text-xs font-medium uppercase tracking-wider text-muted-foreground\">Pinned in /etc/guard/version</dt><dd data-info-wanted class=\"mt-1 font-mono text-sm tabular-nums text-muted-foreground\">—</dd></div></dl><!-- One line that says where this instance stands, filled from the\n\t\t\t\t     same state the sidebar card reads. Hidden until there is an\n\t\t\t\t     answer, because \"up to date\" before the first check is a claim\n\t\t\t\t     guard has not earned. --> <p data-info-summary hidden class=\"mt-5 border-t border-border pt-5 text-sm\"></p><div class=\"mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-5\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<dl data-info-version class=\"grid gap-x-6 gap-y-4 sm:grid-cols-2\"><div><dt class=\"text-xs font-medium text-muted-foreground\">Running</dt><dd data-info-current class=\"mt-1 font-mono text-sm tabular-nums\">—</dd></div><div><dt class=\"text-xs font-medium text-muted-foreground\">Latest release</dt><dd class=\"mt-1 font-mono text-sm tabular-nums\"><a data-info-latest href=\"#\" target=\"_blank\" rel=\"noreferrer noopener\" class=\"hover:underline\">—</a></dd></div><div><dt class=\"text-xs font-medium text-muted-foreground\">Last checked</dt><dd data-info-checked class=\"mt-1 text-sm text-muted-foreground\">never</dd></div><div><dt class=\"text-xs font-medium text-muted-foreground\">Pinned in /etc/guard/version</dt><dd data-info-wanted class=\"mt-1 font-mono text-sm tabular-nums text-muted-foreground\">—</dd></div></dl><!-- One line that says where this instance stands, filled from the\n\t\t\t\t     same state the sidebar card reads. Hidden until there is an\n\t\t\t\t     answer, because \"up to date\" before the first check is a claim\n\t\t\t\t     guard has not earned. --> <p data-info-summary hidden class=\"mt-5 border-t border-border pt-5 text-sm\"></p><div class=\"mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-5\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -206,7 +211,15 @@ func Page() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, " <div><p class=\"text-xs font-semibold uppercase tracking-[.22em] text-primary\">This machine</p><h2 class=\"mt-2 text-2xl font-semibold tracking-tight\">Host</h2><p class=\"mt-2 text-muted-foreground\">The box Guard is running on, read when this page is opened. Guard samples every machine it watches; this is the one it is served from.</p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, " ")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = ui.Section("Background jobs", "Work guard does on its own time, such as keeping a registry under its plan.").Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, " ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -234,13 +247,40 @@ func Page() templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<!-- Filled by guard.js from /api/info. A field guard could not\n\t\t\t\t     measure stays a dash rather than becoming a zero: \"0% memory\n\t\t\t\t     used\" is a number somebody acts on. --> <dl data-info-host class=\"grid gap-x-6 gap-y-4 sm:grid-cols-2\"></dl><p data-info-host-error hidden class=\"mt-4 text-sm text-muted-foreground\"></p>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<p class=\"min-w-0 flex-1 basis-64 text-sm text-muted-foreground\">What is waiting, what ran, and what failed and why. The queue is in memory, so a restart clears the list; what each clean-up did is kept on Registries.</p>")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					templ_7745c5c3_Var10 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+						templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
+						templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
+						if !templ_7745c5c3_IsBuffer {
+							defer func() {
+								templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
+								if templ_7745c5c3_Err == nil {
+									templ_7745c5c3_Err = templ_7745c5c3_BufErr
+								}
+							}()
+						}
+						ctx = templ.InitializeContext(ctx)
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "Open the job queue")
+						if templ_7745c5c3_Err != nil {
+							return templ_7745c5c3_Err
+						}
+						return nil
+					})
+					templ_7745c5c3_Err = button.Button(button.Props{
+						Variant:    button.VariantOutline,
+						Href:       "/admin/jobs/",
+						Target:     "_blank",
+						Attributes: templ.Attributes{"rel": "noopener"},
+					}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var10), templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					return nil
 				})
-				templ_7745c5c3_Err = card.Content().Render(templ.WithChildren(ctx, templ_7745c5c3_Var9), templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = card.Content(card.ContentProps{Class: "flex flex-wrap items-center justify-between gap-x-6 gap-y-3"}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var9), templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -250,9 +290,61 @@ func Page() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, " ")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = ui.Section("Host", "The box guard is served from, read when this page is opened.").Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, " ")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Var11 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+				templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
+				templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
+				if !templ_7745c5c3_IsBuffer {
+					defer func() {
+						templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
+						if templ_7745c5c3_Err == nil {
+							templ_7745c5c3_Err = templ_7745c5c3_BufErr
+						}
+					}()
+				}
+				ctx = templ.InitializeContext(ctx)
+				templ_7745c5c3_Var12 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+					templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
+					templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
+					if !templ_7745c5c3_IsBuffer {
+						defer func() {
+							templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
+							if templ_7745c5c3_Err == nil {
+								templ_7745c5c3_Err = templ_7745c5c3_BufErr
+							}
+						}()
+					}
+					ctx = templ.InitializeContext(ctx)
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<!-- Filled by guard.js from /api/info. A field guard could not\n\t\t\t\t     measure stays a dash rather than becoming a zero: \"0% memory\n\t\t\t\t     used\" is a number somebody acts on. --> <dl data-info-host class=\"grid gap-x-6 gap-y-4 sm:grid-cols-2\"></dl><p data-info-host-error hidden class=\"mt-4 text-sm text-muted-foreground\"></p>")
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+					return nil
+				})
+				templ_7745c5c3_Err = card.Content().Render(templ.WithChildren(ctx, templ_7745c5c3_Var12), templ_7745c5c3_Buffer)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				return nil
+			})
+			templ_7745c5c3_Err = card.Card().Render(templ.WithChildren(ctx, templ_7745c5c3_Var11), templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
 			return nil
 		})
-		templ_7745c5c3_Err = components.SettingsShell("/settings/info", "Workspace", "Info", "What this instance is running, and where its releases come from.").Render(templ.WithChildren(ctx, templ_7745c5c3_Var3), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.SettingsShell("/settings/info").Render(templ.WithChildren(ctx, templ_7745c5c3_Var3), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

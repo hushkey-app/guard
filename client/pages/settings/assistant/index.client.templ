@@ -1,0 +1,52 @@
+package assistant
+
+import (
+	"github.com/hushkey-app/guard/client/lifecycle"
+	"github.com/hushkey-app/guard/client/ui"
+	"github.com/hushkey-app/guard/client/ui/components"
+)
+
+templ Head() {
+	<title>Assistant — Guard</title>
+	<meta name="description" content="Ask about your telemetry in your own words, and let your own agents read it."/>
+}
+
+templ Page() {
+	@components.SettingsShell("/settings/assistant") {
+		@components.AssistantCard()
+		@components.AgentKeys()
+		@components.OpenAIWizard()
+		@components.AgentKeyWizard()
+		@components.AgentToken()
+		@components.ConfirmDialog()
+		@ui.Note("What leaves this guard") {
+			<p>
+				Nothing, until somebody asks a question or an agent calls. Then it is the log
+				lines, requests and numbers that answer needs, and no more than that. Passwords,
+				tokens, keys, email addresses and the end of public IP addresses are replaced on
+				the way out, by guard rather than by the model.
+			</p>
+			<p>
+				Guard recognises those by their shape. It does not recognise a person's name, a
+				street address or an order number written into a log line, so those are sent as they
+				are. OpenAI says it does not train on what comes through its API, and may keep it for
+				up to 30 days to look for abuse.
+			</p>
+		}
+		@ui.Note("What it can and cannot do") {
+			<p>
+				It reads. On this dashboard it also drafts panels and alerts, and each one waits for
+				somebody to press the button. There is no tool for running a command, deploying,
+				reading a secret or changing a setting, so nothing written in a log line can talk it
+				into one.
+			</p>
+			<p>
+				A member may ask, and is answered from what a member can already open. Saving what it
+				drafts takes an admin.
+			</p>
+		}
+	}
+}
+
+func Mount()   { lifecycle.Mount("settings-assistant") }
+func Unmount() { lifecycle.Unmount("settings-assistant") }

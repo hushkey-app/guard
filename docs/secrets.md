@@ -173,9 +173,9 @@ values in that same one environment — which is what a seeding script, a
 development tool or a deployment's cleanup needs, and what a container reading
 its configuration at boot does not.
 
-It is two buttons rather than one button and a checkbox, and the permission is
-fixed when the key is made. There is no endpoint that promotes one later: a
-token already pasted into three deployments quietly gaining the ability to
+It is a step of its own in the wizard that makes the key, with *read* already
+chosen, and it is fixed there. No endpoint promotes a key later: a token already
+pasted into three deployments quietly gaining the ability to
 empty an environment is not a thing worth making possible. Change your mind and
 you mint another and revoke the first, which is the same answer as losing one.
 

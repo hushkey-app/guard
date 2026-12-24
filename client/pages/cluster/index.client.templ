@@ -21,12 +21,6 @@ templ Head() {
 // often than to declare one.
 templ Page() {
 	<section class="space-y-8">
-		<div class="relative">
-			@ui.SignalHeading("Cluster")
-			<div class="mt-4 flex items-center md:absolute md:right-0 md:top-0 md:mt-0">
-				@components.MachineDialogOpen("Add or edit machines")
-			</div>
-		</div>
 		<div class="space-y-3">
 			@components.ClusterOps()
 			@ui.Note("What happens when you run a command") {
@@ -46,6 +40,7 @@ templ Page() {
 		     them with controls on it said the same thing twice and pushed the
 		     fleet below the fold. -->
 		@components.MachineDialog()
+		@components.NetworksSheet()
 		@components.ConfirmDialog()
 	</section>
 }

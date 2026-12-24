@@ -33,6 +33,6 @@ var Generate = api.Define(api.Spec[api.None, Name, config.State]{
 		if err != nil {
 			return state, api.BadRequest(err.Error())
 		}
-		return state, nil
+		return seenBy(r.Context(), state), nil
 	},
 })

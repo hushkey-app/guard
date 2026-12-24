@@ -48,6 +48,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/hushkey-app/guard/internal/telemetry/model"
 )
 
 // Kind is what an input should be, and what a value has to parse as.
@@ -239,8 +241,8 @@ var Entries = []Entry{
 		Help: "Read instead of the key above, when the key is a file on the box.",
 	},
 	{
-		Name: "GUARD_ADMIN_EMAIL", Group: GroupSessions, Label: "Always-admin addresses", Kind: KindList,
-		Help: "Comma-separated. Checked beside the members table rather than seeded into it, so this is the way back in when the last stored admin removes themselves.",
+		Name: "GUARD_ADMIN_EMAIL", Group: GroupSessions, Label: "Super admin", Kind: KindList,
+		Help: "The one person this instance belongs to, by the address they sign in with. Nobody can remove them, and only they can change this. Any more addresses, after commas, are admins nobody can remove from the members page.",
 	},
 	{
 		Name: "GUARD_AUTH_BASE_URL", Group: GroupSessions, Label: "Public base URL", Kind: KindURL,
@@ -416,6 +418,9 @@ type Value struct {
 	Vault  bool `json:"vault,omitempty"`
 	// Generatable says the row gets a Generate button.
 	Generatable bool `json:"generatable,omitempty"`
+	// Locked is why the person asking may not change this one, in a sentence.
+	// Set by the endpoint, which is the half that knows who is asking.
+	Locked string `json:"locked,omitempty"`
 }
 
 // Group is a titled section of the form.
@@ -529,6 +534,9 @@ func (s *Set) Save(values map[string]string) (State, error) {
 	if err := s.pairsComplete(stored); err != nil {
 		return State{}, err
 	}
+	if err := s.somebodyGetsIn(clean, stored); err != nil {
+		return State{}, err
+	}
 	if err := s.store.SetConfig(clean); err != nil {
 		return State{}, err
 	}
@@ -589,6 +597,15 @@ func validate(entry Entry, value string) error {
 			return fmt.Errorf("%s wants a URL starting with http:// or https://", entry.Name)
 		}
 	}
+	if entry.Name == "GUARD_ADMIN_EMAIL" {
+		// Checked here because nothing else would say so: an address no provider
+		// will ever hand back is a super admin who cannot sign in.
+		for _, email := range strings.Split(value, ",") {
+			if err := (model.Member{Email: email}).Validate(); err != nil {
+				return fmt.Errorf("%s: %q does not look like an email address", entry.Name, strings.TrimSpace(email))
+			}
+		}
+	}
 	// The value becomes an environment variable, and a newline in one is a
 	// second variable as far as anything reading a .env file is concerned.
 	if entry.Kind != KindMultiline && strings.ContainsAny(value, "\n\r") {
@@ -625,6 +642,27 @@ func (s *Set) pairsComplete(values map[string]string) error {
 	}
 	if set > 0 && set < 4 {
 		return errors.New("Apple sign-in needs all of the services id, team id, key id and private key — missing " + strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// somebodyGetsIn refuses to switch sign-in on with no super admin named. Nobody
+// is invited yet on the day it is switched on, so the next start would be a
+// login page with no address that gets past it, and the way out of that is a
+// shell on the box.
+//
+// Only for a save that is about signing in. An instance set up before there was
+// a super admin runs on the admins it invited, and being told to name one while
+// changing an unrelated setting would be a refusal about something else.
+func (s *Set) somebodyGetsIn(changed, values map[string]string) error {
+	about := false
+	for name := range changed {
+		entry, _ := Lookup(name)
+		about = about || entry.Group == GroupGoogle || entry.Group == GroupApple || name == "GUARD_ADMIN_EMAIL"
+	}
+	on := s.resolve(values, "GUARD_GOOGLE_CLIENT_ID") != "" || s.resolve(values, "GUARD_APPLE_CLIENT_ID") != ""
+	if about && on && strings.TrimSpace(s.resolve(values, "GUARD_ADMIN_EMAIL")) == "" {
+		return errors.New("GUARD_ADMIN_EMAIL is empty, so nobody could sign in — name the super admin, by the address you will sign in with")
 	}
 	return nil
 }

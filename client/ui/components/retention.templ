@@ -1,0 +1,103 @@
+package components
+
+import (
+	"github.com/axadrn/shadcn-templ/v2/components/button"
+	"github.com/axadrn/shadcn-templ/v2/components/input"
+)
+
+// The registry clean-up: a wizard that turns it on, and a sheet that says how it
+// is going. client/public/retention.js fills both.
+//
+// The wizard ends on the list of images that would go, read from the registry
+// and planned by the job's own code. A form that deletes things on a timer has
+// to show which things before anybody switches it on, and the button says how
+// many.
+templ RegistryCleanup() {
+	@cleanupWizard()
+	@cleanupSheet()
+}
+
+templ cleanupWizard() {
+	@Wizard(WizardProps{
+		SheetProps: SheetProps{Name: "registry-cleanup-rules", Title: "Clean-up", TitleAttributes: templ.Attributes{"data-cleanup-title": true}},
+		Steps: []WizardStep{
+			{"Rules", "How full it may get, and what stays whatever happens."},
+			{"Tell", "Who hears about it when guard cannot make room."},
+			{"Review", "What goes now, and what stays."},
+		},
+		Submit: "Turn on",
+	}) {
+		@WizardPanel(0, "space-y-6") {
+			<div data-field class="flex min-w-0 flex-col gap-1.5">
+				<label for="cleanup-percent" class="text-sm font-semibold">Keep it under</label>
+				<div class="flex items-center gap-3">
+					@input.Input(input.Props{ID: "cleanup-percent", Type: "number", Required: true, Class: "w-24 tabular-nums", Attributes: templ.Attributes{"data-cleanup-percent": true, "min": "50", "max": "95", "step": "1", "inputmode": "numeric", "data-wizard-focus": true, "data-invalid": "Choose between 50 and 95 percent."}})
+					<span class="text-sm">percent of the plan</span>
+				</div>
+				<p data-field-error id="cleanup-percent-error" hidden class="text-[.8125rem] leading-[1.125rem] text-destructive"></p>
+				<p data-cleanup-size aria-live="polite" class="text-[.8125rem] leading-[1.125rem] text-muted-foreground"></p>
+			</div>
+			<div data-field class="flex min-w-0 flex-col gap-1.5">
+				<label for="cleanup-newest" class="text-sm font-semibold">Always keep the newest</label>
+				<div class="flex items-center gap-3">
+					@input.Input(input.Props{ID: "cleanup-newest", Type: "number", Required: true, Class: "w-24 tabular-nums", Attributes: templ.Attributes{"data-cleanup-newest": true, "min": "1", "max": "100", "step": "1", "inputmode": "numeric", "data-invalid": "Keep at least one, and at most 100."}})
+					<span class="text-sm">images of each repository</span>
+				</div>
+				<p data-field-error id="cleanup-newest-error" hidden class="text-[.8125rem] leading-[1.125rem] text-destructive"></p>
+			</div>
+			@Labelled("cleanup-tags", "Tags to keep", "Separate them with spaces. A star stands for anything, as in v1.*") {
+				@input.Input(input.Props{ID: "cleanup-tags", Placeholder: "latest", Class: "font-mono", Attributes: templ.Attributes{"data-cleanup-tags": true, "maxlength": "1000", "autocomplete": "off", "spellcheck": "false", "autocapitalize": "off"}})
+			}
+			<div class="rounded-lg border border-border bg-raised px-4 py-3 text-sm">
+				<p class="font-semibold">Guard never removes</p>
+				<ul class="mt-1.5 list-disc space-y-1 pl-4 text-muted-foreground marker:text-faint-foreground">
+					<li>an image running on one of your machines</li>
+					<li>the version each machine would go back to</li>
+					<li>anything pushed in the last day</li>
+				</ul>
+			</div>
+		}
+		@WizardPanel(1, "space-y-5") {
+			@Labelled("cleanup-webhook", "Tell", "") {
+				@NativeSelect("cleanup-webhook", templ.Attributes{"data-cleanup-webhook": true, "data-wizard-focus": true})
+			}
+			<p data-cleanup-webhook-note class="text-sm text-muted-foreground"></p>
+		}
+		@WizardPanel(2, "space-y-6") {
+			<div data-cleanup-review aria-live="polite" class="space-y-6"></div>
+		}
+	}
+}
+
+templ cleanupSheet() {
+	@Sheet(SheetProps{
+		Name: "registry-cleanup", Title: "Clean-up",
+		TitleAttributes:       templ.Attributes{"data-cleanup-sheet-title": true},
+		DescriptionAttributes: templ.Attributes{"data-cleanup-sheet-lede": true},
+	}) {
+		@SheetBody("space-y-6") {
+			<p data-cleanup-state role="status" class="rounded-lg px-4 py-3 text-sm wrap-anywhere"></p>
+			<dl data-cleanup-rules class="divide-y divide-rule text-sm"></dl>
+			<section>
+				<h3 class="text-sm font-semibold">What it did</h3>
+				<div data-cleanup-history class="mt-2 divide-y divide-border rounded-lg border border-border text-sm"></div>
+			</section>
+			<p class="text-[.8125rem] leading-[1.1875rem] text-muted-foreground">
+				It runs every hour as a job on guard's queue.
+				<a href="/admin/jobs/" target="_blank" rel="noopener" class="text-foreground underline underline-offset-4">Open the queue</a>
+			</p>
+		}
+		<p data-cleanup-error role="alert" hidden class="mx-4 my-3 shrink-0 rounded-lg bg-destructive-bg px-4 py-3 text-sm text-destructive-ink wrap-anywhere sm:mx-6"></p>
+		@SheetFoot() {
+			@button.Button(button.Props{Type: button.TypeButton, Variant: button.VariantGhost, Class: "mr-auto", Attributes: templ.Attributes{"data-cleanup-off": true}}) {
+				Turn off
+			}
+			@button.Button(button.Props{Type: button.TypeButton, Variant: button.VariantOutline, Attributes: templ.Attributes{"data-cleanup-edit": true}}) {
+				Change rules
+			}
+			@button.Button(button.Props{Type: button.TypeButton, Attributes: templ.Attributes{"data-cleanup-run": true}}) {
+				Clean up now
+			}
+		}
+	}
+}

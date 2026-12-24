@@ -21,7 +21,9 @@ type Removed struct {
 	Sessions int64 `json:"sessions"`
 }
 
-// Remove takes an address off the list and ends every session it holds.
+// Remove takes an address off the list and ends every session it holds. For
+// somebody who has not signed in yet that is withdrawing the invitation, and it
+// is the same thing: the row was all the invitation there was.
 //
 // Two things it will not do. It will not remove an address that comes from
 // GUARD_ADMIN_EMAIL, because that one is not a row and deleting the row would
@@ -38,7 +40,7 @@ var Remove = api.Define(api.Spec[api.None, api.None, Removed]{
 			return Removed{}, api.Invalid("email", "is required")
 		}
 		if signin.Fixed(email) {
-			return Removed{}, api.BadRequest("that address is an admin through GUARD_ADMIN_EMAIL — unset it and restart to remove them")
+			return Removed{}, api.BadRequest("that address is named on Settings, Security, and is changed there")
 		}
 		if viewer := auth.Viewer(r.Context()); viewer.SignedIn() && model.NormalizeEmail(viewer.Email) == email {
 			return Removed{}, api.BadRequest("you cannot remove yourself — ask another admin")

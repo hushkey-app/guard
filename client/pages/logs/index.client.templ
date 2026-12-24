@@ -15,10 +15,9 @@ templ Head() {
 
 templ Page() {
 	<section data-signal-page="logs" class="space-y-6">
-		@ui.SignalHeading("Live tail")
+		@components.FindingStrip("/logs")
 		@ui.FilterBar("logs")
 		@components.LogCard()
-		@components.SpanRow()
 		@card.Card(card.Props{Class: "gap-0 py-0", Attributes: templ.Attributes{"data-signal-list": true}}) {
 			@table.Table() {
 				@ui.TableHead([]string{"Time", "Severity", "Service", "Message"})

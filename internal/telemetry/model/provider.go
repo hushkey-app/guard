@@ -123,6 +123,11 @@ type ProviderLink struct {
 	AccountID  int64  `json:"account_id"`
 	Provider   string `json:"provider"`
 	InstanceID string `json:"instance_id"`
+	// Name is what the provider calls the instance, filled in by the endpoint
+	// that proved it exists and never by a caller. It decides one thing: a
+	// machine linked by hand that already has that name follows it from then on,
+	// and one with a name of its own keeps it.
+	Name string `json:"-"`
 }
 
 func (l ProviderLink) Validate() error {

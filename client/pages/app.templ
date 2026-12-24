@@ -31,7 +31,7 @@ templ App(title, head string) {
 			@templ.Raw(head)
 			<!--/page-head-->
 		</head>
-		<body class="min-h-screen bg-background font-sans text-foreground antialiased">
+		<body class="min-h-screen bg-sidebar font-sans text-foreground antialiased">
 			<!-- The document shell, and nothing that depends on the route.
 			     A client-side navigation swaps #outlet and only #outlet, so
 			     anything route-dependent parked here would freeze on whichever
@@ -49,6 +49,12 @@ templ App(title, head string) {
 			     it feeds: every page draws, so every page needs these. -->
 			@components.Tooltip()
 			@components.DrillRow()
+			<!-- The conversation, and what it draws a drafted panel with. Out here so
+			     that following a link in an answer does not end it. -->
+			@components.AssistantSheet()
+			@components.FindingTemplate()
+			@components.PanelBodies()
+			@components.SpanRow()
 		</body>
 	</html>
 }
@@ -56,9 +62,9 @@ templ App(title, head string) {
 templ NotFound(path string) {
 	<section class="grid min-h-[60vh] place-items-center text-center">
 		<div>
-			<p class="text-7xl font-black text-primary">404</p>
-			<h1 class="mt-4 text-2xl font-semibold">Nothing on watch here</h1>
-			<p class="mt-2 text-muted-foreground">No route at <code class="font-mono">{ path }</code>.</p>
+			<p class="font-mono text-sm text-muted-foreground">404</p>
+			<h2 class="mt-1 text-[1.375rem] leading-7 font-bold tracking-tight">Nothing on watch here</h2>
+			<p class="mt-1.5 text-sm text-muted-foreground">No route at <code class="font-mono">{ path }</code>.</p>
 			@button.Button(button.Props{Href: "/", Size: button.SizeSm, Class: "mt-6"}) {
 				Back to overview
 			}

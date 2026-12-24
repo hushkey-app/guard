@@ -125,11 +125,23 @@ func TestHalfASignInConfigurationIsRefused(t *testing.T) {
 	if _, err := set.Save(map[string]string{"GUARD_GOOGLE_CLIENT_ID": "id.apps.googleusercontent.com"}); err == nil {
 		t.Fatal("a client id with no secret is a guard that will not start")
 	}
-	if _, err := set.Save(map[string]string{
+	google := map[string]string{
 		"GUARD_GOOGLE_CLIENT_ID":     "id.apps.googleusercontent.com",
 		"GUARD_GOOGLE_CLIENT_SECRET": "shh",
-	}); err != nil {
-		t.Fatalf("both halves together: %v", err)
+	}
+	// Switched on with nobody named is a login page nobody gets past.
+	if _, err := set.Save(google); err == nil {
+		t.Fatal("sign-in with no super admin locks everybody out")
+	}
+	google["GUARD_ADMIN_EMAIL"] = "ana@example.com"
+	if _, err := set.Save(google); err != nil {
+		t.Fatalf("both halves and a super admin together: %v", err)
+	}
+	if _, err := set.Save(map[string]string{"GUARD_ADMIN_EMAIL": ""}); err == nil {
+		t.Fatal("removing the super admin while sign-in is on is the same lockout")
+	}
+	if _, err := set.Save(map[string]string{"GUARD_ADMIN_EMAIL": "ana@example.com, bo"}); err == nil {
+		t.Fatal("an address no provider can prove is one that never signs in")
 	}
 	// And taking one away again is refused for the same reason.
 	if _, err := set.Save(map[string]string{"GUARD_GOOGLE_CLIENT_SECRET": ""}); err == nil {
@@ -146,6 +158,7 @@ func TestAppleWantsAllFourOrNone(t *testing.T) {
 		"GUARD_APPLE_CLIENT_ID":   "app.guard.signin",
 		"GUARD_APPLE_TEAM_ID":     "TEAM123456",
 		"GUARD_APPLE_KEY_ID":      "KEY1234567",
+		"GUARD_ADMIN_EMAIL":       "ana@example.com",
 		"GUARD_APPLE_PRIVATE_KEY": "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----",
 	})
 	if err != nil {
@@ -161,6 +174,7 @@ func TestMultilineKeepsItsLineBreaks(t *testing.T) {
 		"GUARD_APPLE_CLIENT_ID":   "app.guard.signin",
 		"GUARD_APPLE_TEAM_ID":     "TEAM123456",
 		"GUARD_APPLE_KEY_ID":      "KEY1234567",
+		"GUARD_ADMIN_EMAIL":       "ana@example.com",
 		"GUARD_APPLE_PRIVATE_KEY": "\n" + key + "\n",
 	}); err != nil {
 		t.Fatalf("save: %v", err)
@@ -346,6 +360,7 @@ func TestASecretIsWriteOnly(t *testing.T) {
 	if _, err := set.Save(map[string]string{
 		"GUARD_GOOGLE_CLIENT_ID":     "id.apps.googleusercontent.com",
 		"GUARD_GOOGLE_CLIENT_SECRET": "the-real-secret",
+		"GUARD_ADMIN_EMAIL":          "ana@example.com",
 	}); err != nil {
 		t.Fatal(err)
 	}

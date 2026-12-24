@@ -9,6 +9,37 @@ The page is **/deploys**. The code is `internal/deploy` (the runner),
 `internal/telemetry/deploy.go` (the store), `server/apis/deploy/` (the
 endpoints) and `client/public/deploys.js` (the page).
 
+## The page
+
+It answers three questions, in the order somebody has them: what is **waiting on
+you**, **what is running**, and what happened. The first is only there when there
+is something in it. Each group is one line — the version it runs, whether its
+machines agree, when it was last deployed — and opens into its machines.
+
+Everything that is set up rather than watched is behind the top bar:
+
+- **Templates** and **Groups** are two buttons, each a sheet with a list and one
+  press per row. They used to be two cards above the runs, which put the things
+  edited weekly on top of the thing read hourly.
+- **New deploy** is a wizard: *where* (a private network or a group, and which of
+  its machines),
+  *what* (the template, its version, the tag), *how* (one at a time, or all at
+  once), and a **review** that lists each machine with the tag it has now beside
+  the one it is about to get. The review replaces the "are you sure": it is the
+  same press, with the thing to be sure about on screen.
+- **Deploy** on a group's row starts at *what*, with the template that group last
+  used. If nothing in the group can be deployed to — locked, no login, held by a
+  run — it starts at *where* instead, which is where the reason is written.
+- **Roll back** is an icon on a row of the history, and **Retry** is the icon a
+  failed row has instead. Both open on the review, already filled in.
+
+A template is a wizard too: the compose file, the health check, the variables,
+the review. Guard reads the file as it is typed and says which image, which
+service and which directory it understood, and offers every `${NAME}` the file
+uses and the template does not set. `client/public/compose.js` does that reading
+and is held to the same cases as the Go that decides at the save
+(`internal/telemetry/model/testdata/compose.json`).
+
 ## What a deploy actually does
 
 For each machine, over SSH, in one command:
@@ -100,20 +131,27 @@ On a failure the run **stops** — nothing after it is touched — and:
 That third line is the point. "Waits until resolved" with nobody watching is a
 stuck deploy holding a lock nobody can clear. A group with no destination is
 allowed — it is the same bargain a rule with no destination makes — but then a
-stopped run waits in silence, so the log says so and the group dialog says so
-beside the field.
+stopped run waits in silence, so the log says so and so do the group wizard, the
+Groups sheet and the review of every deploy to it.
 
-The three answers are **retry**, **skip and continue**, and **stop**. There is
-no fourth, and there is deliberately no autonomous rollback: guard surfaces what
-happened and a person presses the next thing.
+The three answers are **retry**, **skip and continue**, and **stop**, with the
+machine's log beside them. There is no fourth. A version that failed its health
+check was never deployed as far as guard is concerned, so a stopped run does not
+offer to roll one back; the version to go back to is a row of the history, and
+its icon is there while the run waits. Pressing it says first that the stopped
+run has to let go of the machine.
+
+There is deliberately no autonomous rollback: guard surfaces what happened and a
+person presses the next thing.
 
 ## Retrying one that is over
 
-A run that ended anything other than healthy gets a **Retry** button. It starts
+A run that ended anything other than healthy gets a **Retry** icon on its row, and
+the same button in its fold. It starts
 a **new run** rather than resurrecting the old one — the failed row is the only
 account of what happened, and rewriting it would lose that — and it does it by
-filling in the ordinary deploy dialog: same template *version*, same tag, same
-mode, one press to confirm.
+filling in the ordinary wizard and opening it on the review: same template
+*version*, same tag, same mode, one press to confirm.
 
 Two details it gets right that a person re-picking from the group would not:
 
@@ -126,7 +164,7 @@ Two details it gets right that a person re-picking from the group would not:
 
 The mode is carried over too, and that is the one place a remembered "all at
 once" is right: a retry repeats something that already happened rather than
-choosing afresh. Everywhere else the dialog opens gated.
+choosing afresh. Everywhere else the wizard opens gated.
 
 ## Stopping one that is still going
 
@@ -160,27 +198,63 @@ labelled "fast" is the one that gets picked out of habit.
 
 ## Rollback is a deploy
 
-There is no rollback mechanism. Rollback is the ordinary press with the
-machine's `last_known_good_tag` filled in and that one machine named — one
-endpoint, one code path, the one that is exercised every day. A separate path
-would be the one used least often and tested least, on the worst day.
+There is no rollback mechanism. Rollback is the ordinary press with its answers
+taken from a run in the history: one endpoint, one code path, the one that is
+exercised every day. A separate path would be the one used least often and
+tested least, on the worst day.
 
-A rollback target is **the deploy before the current one**, and it is a pair:
-the tag *and* the template version. Both are written only on a passed health
-gate, so both halves are things that actually answered.
+It is an icon on that run's row, and only on that. The row says which version,
+which group and which day, which is everything somebody going back wants to
+know, and any healthy run in the history will do rather than only the one before
+last. `client/public/rollback.js` decides whether the icon is there:
+
+- only on a run that came back **healthy**, whose template still exists;
+- only while its image does. A registry clean-up that removed it
+  ([cloud.md](cloud.md)) marks the run, and the row says so instead. The version
+  each machine would go back to next is one the clean-up never removes;
+- only for the machines it would change, so what is already running has none;
+- including a machine a later run **failed** on. Guard still says that machine
+  runs the version it last proved, but `compose up` replaced the container
+  before the health check refused it, so the row underneath the failure is a
+  real way back and not a no-op. The review says so: `0.9.6, not healthy`
+  becoming `0.9.5`.
+
+What is gone back to is a pair: the tag *and* the template version. A run is
+healthy only when both answered together.
 
 The pairing matters because what changes between two deploys is often the
 compose file rather than the image — anybody deploying `latest`, or a fixed base
 image with an edited template, changes only the version. A rollback that
 restored the tag but not the file would put back a combination nobody ever ran.
 
-Stepping is what makes it useful: on each success the old current becomes last
-good. The first version of this moved both together, which made them permanently
-equal and rollback a no-op in **every** case — a failed deploy leaves the machine
-on the last good thing already, so there is nothing to go back to, and a
-successful one would name itself as its own rollback target. Redeploying an
-identical tag and version does not shift last good, because stepping back to an
-identical thing is not a step.
+The API still answers with each machine's `last_known_good_tag`, the deploy
+before its current one, for whatever scripts against it. Stepping is what makes
+that useful: on each success the old current becomes last good. The first
+version of this moved both together, which made them permanently equal: a failed
+deploy moves neither, and a successful one would name itself as its own way
+back. Redeploying an identical tag and version does not shift last good, because
+stepping back to an identical thing is not a step.
+
+## A group is a network, or a list
+
+A group used to be a list somebody ticked, and a machine added to a VPC was in no
+deploy until somebody remembered to tick it. A group can now **be** a private
+network: its machines are the ones guard watches on it, in name order, and one
+that joins or leaves at the provider joins or leaves the group.
+
+- **Every network is offered without making anything.** *Where* lists the ones no
+  group is made of yet, and deploying to one makes the group then.
+- **A machine can be left out**, by unticking it in the group's wizard. It is kept
+  as who is out rather than who is in, so the next machine still joins.
+- **The membership is stored** (`deploy_group_nodes`, as ever), and rewritten by
+  `Store.SyncFleet` from each good reading. A deploy never waits on the provider,
+  and a run already going keeps the machines it started with.
+- **A machine on the network that guard does not watch** is counted beside it, not
+  deployed to: there is no login for it.
+- **A network deleted at the provider** leaves the group and its history, and the
+  page says so. Nothing is guessed about where its machines went.
+
+"Machines I pick" is still there, for the group that is not a network.
 
 ## The lock reaches deploys
 
@@ -205,7 +279,7 @@ the value is at rest:
 - **vault** — a key in the template's secret environment, resolved **at deploy
   time** and written into the `.env` on the target. Guard keeps no second copy.
   The file is 0600 and owned by the account guard logs in as — but it is
-  plaintext on that box, and the dialog says so.
+  plaintext on that box, and the wizard says so.
 
 **A variable has to be delivered, and the compose file is what delivers it.**
 This is the sharpest edge here and it used to be silent. Guard writes the
@@ -258,7 +332,7 @@ the save and then stored:
 The last one is worth more than the saved keystrokes. A separate image field can
 disagree with the compose file — naming one repository while the file pulls
 another — and nothing would notice, because guard never reads that field at
-deploy time. Deriving it means the tag list on the deploy dialog is always the
+deploy time. Deriving it means the tag list in the deploy wizard is always the
 tag list of the image that is actually going to be pulled.
 
 A compose file that never mentions `${TAG}` is **refused**: deploying it would
@@ -369,9 +443,9 @@ An unfinished run is never pruned, whatever its age: a run still going, or still
 waiting for somebody, is the one row that must not vanish from under the page
 watching it.
 
-The page shows three at a time. A deploy row is tall — a machine list, a
-progress bar, an error and a log pane — so a page of them is a page rather than
-a list. `GET /api/deploy/runs` takes `limit` and `offset` and answers with the
+The page shows ten at a time, each folded to one line: who, which tag, how it
+ended, when. A run opens into its machines, their errors and their logs, because
+that is a tall thing and a page of ten of them open is not a list. `GET /api/deploy/runs` takes `limit` and `offset` and answers with the
 rows and the total, so the pager knows whether to enable a button without a
 second request. The **active** runs are never paged: there are at most a handful,
 and a pager over the thing somebody is watching would be absurd.
@@ -379,7 +453,7 @@ and a pager over the thing somebody is watching would be absurd.
 ## Private registries
 
 Guard's stored provider key is what **guard** uses to call the provider's API —
-listing registries, repositories and tags for the dialog. It is not what the
+listing registries, repositories and tags for the wizard. It is not what the
 *machine* uses to pull. A private image needs a `docker login` on the target
 box; a public one needs nothing, which is why a Docker Hub image works with no
 setup at all.

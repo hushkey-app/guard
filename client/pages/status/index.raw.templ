@@ -193,7 +193,7 @@ templ Page() {
 										}
 									</div>
 									if hasRelated(day) {
-										<p class="mt-4 text-[.65rem] font-semibold uppercase tracking-[.14em] text-muted-foreground">Related</p>
+										<p class="mt-4 text-xs  text-muted-foreground">Related</p>
 										<div class="mt-2 space-y-1.5">
 											for _, incident := range day.Incidents {
 												if incident.Comment != "" {
@@ -209,7 +209,7 @@ templ Page() {
 										</div>
 									}
 								</div>
-								<div class="mt-2 flex items-center justify-between text-[.7rem] text-muted-foreground">
+								<div class="mt-2 flex items-center justify-between text-xs text-muted-foreground">
 									<span>{ strconv.Itoa(status.Days) } days ago</span>
 									if service.Watched {
 										<span>{ fmt.Sprintf("%.2f %% uptime", service.Uptime) }</span>

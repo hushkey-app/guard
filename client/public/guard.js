@@ -4,12 +4,13 @@
 // The shared vocabulary lives in core.js, the panel renderers in charts.js, and
 // everything under /views in views.js. This file imports all three; none of
 // them imports this one, so the dependency runs one way.
-import { adminHeaders, bytes, compact, duration, el, muted, number, palette, qs, qsa, relativeTime, request, shortID, since, svgNS, text, timeText } from "./core.js";
+import { adminHeaders, bytes, compact, cross, duration, el, muted, number, palette, qs, qsa, relativeTime, request, shortID, since, svgNS, text, timeText } from "./core.js";
 import { drawWaterfall } from "./charts.js";
 import { mountViews, refreshViews, unmountViews } from "./views.js";
 import { closeInteractiveTerminal, refreshCluster, refreshMachine } from "./cluster.js";
 import { refreshRegistries } from "./registries.js";
 import { refreshCloud } from "./cloud.js";
+import { refreshNetworks } from "./networks.js";
 import { refreshStorage } from "./storage.js";
 import { refreshMembers } from "./members.js";
 import { refreshAlerts } from "./alerts.js";
@@ -19,6 +20,10 @@ import { refreshBackup } from "./backup.js";
 import { closeDeployStreams, refreshDeploys } from "./deploys.js";
 import { refreshAnalytics } from "./analytics.js";
 import { refreshHealthChecks } from "./checks.js";
+import { refreshAsk } from "./ask.js";
+import { refreshAssistant } from "./assistant.js";
+import { refreshFindings } from "./findings.js";
+import { changed, readEverything } from "./changes.js";
 import { screenCleared } from "./store.js";
 
 // Machine-scoped signal queries were retired: service is the useful isolation
@@ -64,7 +69,7 @@ function renderLinkedFilter() {
     chip.type = "button";
     chip.dataset.linkedClear = "true";
     chip.title = `Only the spans of browser sessions that saw ${linkedPath}. Press to drop the filter.`;
-    chip.append(text(`sessions that saw ${linkedPath}`), el("span", "opacity-60", "✕"));
+    chip.append(text(`sessions that saw ${linkedPath}`), cross("size-3 opacity-60"));
     host.replaceChildren(label, chip);
   }
 }
@@ -92,13 +97,21 @@ let signalListObserver;
 
 // Keep the event list inside the viewport even when the filter toolbar changes
 // height (the custom range adds a second row). The card then gives its spare
-// space to the table container, so the document stays still while rows scroll.
+// space to the table container, so the page stays still while rows scroll.
+//
+// The page is the pane inside the frame (client/pages/layout.templ), not the
+// document: where the list starts is measured against the pane's own scroll, and
+// what is left under it is the pane's padding and the strip of frame below it.
 function sizeSignalList() {
   const list = qs("[data-signal-list]");
   if (!list) return;
-  const pageTop = list.getBoundingClientRect().top + window.scrollY;
-  const pageGutter = window.innerWidth >= 1024 ? 32 : 16;
-  const available = window.innerHeight - pageTop - pageGutter;
+  const pane = list.closest("[data-pane]");
+  // What is left of the pane under the list's top edge, less the page's own
+  // padding — read off the page rather than written down here, because a pixel
+  // too many is a second scrollbar beside the list's.
+  const bottom = pane ? pane.getBoundingClientRect().top + pane.clientTop + pane.clientHeight : window.innerHeight;
+  const gutter = pane?.firstElementChild ? parseFloat(getComputedStyle(pane.firstElementChild).paddingBottom) : 16;
+  const available = Math.floor(bottom - gutter - list.getBoundingClientRect().top - (pane?.scrollTop || 0));
   list.style.setProperty("--signal-list-height", `${Math.max(288, available)}px`);
 }
 
@@ -115,6 +128,17 @@ function mountSignalList() {
 }
 
 window.addEventListener("resize", sizeSignalList, { passive: true });
+
+// On a narrow screen the settings sections are one scrolling row, and five of
+// the eight start off its right edge: the page somebody is on has to be one of
+// the ones they can see. scrollLeft rather than scrollIntoView, which would move
+// the page as well.
+function showSettingsSection() {
+  const row = qs("[data-settings-nav]");
+  const here = row && qs('[aria-current="page"]', row);
+  if (!here || row.scrollWidth <= row.clientWidth) return;
+  row.scrollLeft = here.offsetLeft - row.offsetLeft - (row.clientWidth - here.offsetWidth) / 2;
+}
 
 const signalURLParams = ["range", "service", "severity", "name", "q", "group", "from", "to", "page", "nodes"];
 
@@ -203,7 +227,13 @@ function loadDashboardLayout() {
     const stored = JSON.parse(localStorage.getItem(dashboardLayoutKey) || "null");
     if (stored) {
       const known = new Set(defaults.order);
-      defaults.order = [...(stored.order || []).filter((key) => known.has(key)), ...defaults.order.filter((key) => !(stored.order || []).includes(key))];
+      const order = (stored.order || []).filter((key) => known.has(key));
+      // A widget this browser has never seen goes where the board has it, after
+      // the one before it, instead of under everything that was arranged.
+      defaults.order.forEach((key, at) => {
+        if (!order.includes(key)) order.splice(at ? order.indexOf(defaults.order[at - 1]) + 1 : 0, 0, key);
+      });
+      defaults.order = order;
       defaults.pinned = { ...defaults.pinned, ...(stored.pinned || {}) };
       defaults.widths = { ...defaults.widths, ...(stored.widths || {}) };
       defaults.service = stored.service || "";
@@ -403,7 +433,7 @@ function setStat(name, value) {
   for (const node of qsa(`[data-stat="${name}"]`)) node.textContent = number.format(value ?? 0);
 }
 
-function updateLiveControl(status = live ? "receiving" : "paused") {
+function updateLiveControl(status = live ? "Live" : "Paused") {
   for (const node of qsa("[data-live-status]")) node.textContent = status;
   for (const node of qsa("[data-live-action]")) node.textContent = live ? "Pause" : "Resume";
   for (const node of qsa("[data-live-toggle]")) node.setAttribute("aria-label", live ? "Pause live refresh" : "Resume live refresh");
@@ -507,7 +537,7 @@ function renderTraces(events) {
     status.appendChild(badge((event.severity || "OK").toLowerCase(), /error/i.test(event.severity || "") ? tones.error : tones.ok));
     row.append(td(timeText(event.timestamp), `whitespace-nowrap font-mono text-xs ${muted}`), status,
       td(event.service, "font-medium"), td(event.name || "unnamed span", "max-w-sm truncate"), td((event.kind || "internal").toLowerCase(), `text-xs ${muted}`),
-      td(`${number.format(event.duration_ms || 0)} ms`, "whitespace-nowrap font-mono text-xs"), td(shortID(event.trace_id), `font-mono text-[.65rem] ${muted}`));
+      td(`${number.format(event.duration_ms || 0)} ms`, "whitespace-nowrap font-mono text-xs"), td(shortID(event.trace_id), `font-mono text-xs ${muted}`));
     return row;
   }));
   if (expandedTrace) {
@@ -543,7 +573,7 @@ function renderOverview(events) {
     const label = event.signal === "logs" ? (event.severity || "log").toLowerCase() : event.signal.replace(/s$/, "");
     const tone = event.signal === "traces" ? tones.trace : event.signal === "metrics" ? tones.metric : /error|fatal/i.test(event.severity || "") ? tones.error : tones.neutral;
     signal.appendChild(badge(label, tone));
-    row.append(td(timeText(event.timestamp), `font-mono text-xs ${muted}`), signal, td(event.service), td(eventText(event), "max-w-lg truncate"), td(shortID(event.trace_id), `font-mono text-[.65rem] ${muted}`));
+    row.append(td(timeText(event.timestamp), `font-mono text-xs ${muted}`), signal, td(event.service), td(eventText(event), "max-w-lg truncate"), td(shortID(event.trace_id), `font-mono text-xs ${muted}`));
     return row;
   }));
 }
@@ -558,7 +588,7 @@ function renderInstances(instances) {
     const dot = document.createElement("span"); dot.className = "signal-dot";
     const names = document.createElement("div"); names.className = "min-w-0 flex-1";
     const service = document.createElement("p"); service.className = "truncate text-sm font-medium"; service.appendChild(text(instance.service));
-    const id = document.createElement("p"); id.className = `truncate font-mono text-[.65rem] ${muted}`; id.appendChild(text(instance.instance || "default"));
+    const id = document.createElement("p"); id.className = `truncate font-mono text-xs ${muted}`; id.appendChild(text(instance.instance || "default"));
     names.append(service, id);
     const seen = document.createElement("span"); seen.className = `text-xs ${muted}`; seen.appendChild(text(relativeTime(instance.last_seen)));
     row.append(dot, names, seen); return row;
@@ -590,7 +620,7 @@ async function refreshDashboardLogs() {
     host.replaceChildren(...events.slice(0, 6).map((event) => {
       const row = el("button", "grid w-full grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-accent/50");
       row.type = "button"; row.dataset.eventId = event.id;
-      row.append(el("span", `font-mono text-[.65rem] ${muted}`, timeText(event.timestamp)), el("span", "truncate text-xs font-medium", event.service || "unknown"));
+      row.append(el("span", `font-mono text-xs ${muted}`, timeText(event.timestamp)), el("span", "truncate text-xs font-medium", event.service || "unknown"));
       const message = el("span", "col-span-2 truncate text-sm", event.message || "log record");
       row.append(message);
       return row;
@@ -613,7 +643,7 @@ async function refreshDashboardViews() {
     row.href = "/views";
     const copy = el("span", "min-w-0 flex-1");
     copy.append(el("span", "block truncate text-sm font-medium", view.name), el("span", `block truncate text-xs ${muted}`, view.description || `${view.panel} · ${view.query?.signal || "telemetry"}`));
-    row.append(copy, el("span", `shrink-0 font-mono text-[.65rem] ${muted}`, `${view.width || 12}/12`));
+    row.append(copy, el("span", `shrink-0 font-mono text-xs ${muted}`, `${view.width || 12}/12`));
     return row;
   }));
 }
@@ -648,7 +678,7 @@ async function refreshSummary() {
     renderDashboardServiceOptions(data.instances || []);
     await refreshDashboardLogs();
     updateLiveControl();
-  } catch { updateLiveControl("reconnecting"); }
+  } catch { updateLiveControl("Reconnecting"); }
 }
 
 async function refreshSignal(signal) {
@@ -762,14 +792,14 @@ function renderChart(series) {
   for (let i = 0; i < 5; i++) {
     const gy = pad.top + i * (height - pad.top - pad.bottom) / 4;
     const line = document.createElementNS(svgNS, "line"); for (const [key, value] of Object.entries({ x1: pad.left, x2: width - pad.right, y1: gy, y2: gy })) line.setAttribute(key, value); line.setAttribute("stroke", "currentColor"); line.setAttribute("class", "text-border"); svg.appendChild(line);
-    const label = document.createElementNS(svgNS, "text"); label.setAttribute("x", pad.left - 10); label.setAttribute("y", gy + 4); label.setAttribute("text-anchor", "end"); label.setAttribute("class", "fill-muted-foreground text-[11px]"); label.textContent = number.format(maxY - i * (maxY - minY) / 4); svg.appendChild(label);
+    const label = document.createElementNS(svgNS, "text"); label.setAttribute("x", pad.left - 10); label.setAttribute("y", gy + 4); label.setAttribute("text-anchor", "end"); label.setAttribute("class", "fill-muted-foreground text-xs"); label.textContent = number.format(maxY - i * (maxY - minY) / 4); svg.appendChild(label);
   }
   shown.forEach((item, index) => {
     const polyline = document.createElementNS(svgNS, "polyline"); polyline.setAttribute("fill", "none"); polyline.setAttribute("stroke", palette[index]); polyline.setAttribute("stroke-width", "2.5"); polyline.setAttribute("stroke-linejoin", "round"); polyline.setAttribute("stroke-linecap", "round"); polyline.setAttribute("points", item.points.map((p) => `${x(p.timestamp)},${y(p.value)}`).join(" ")); svg.appendChild(polyline);
     for (const point of item.points) { const circle = document.createElementNS(svgNS, "circle"); circle.setAttribute("cx", x(point.timestamp)); circle.setAttribute("cy", y(point.value)); circle.setAttribute("r", "3"); circle.setAttribute("fill", palette[index]); svg.appendChild(circle); }
   });
-  const start = document.createElementNS(svgNS, "text"); start.setAttribute("x", pad.left); start.setAttribute("y", height - 8); start.setAttribute("class", "fill-muted-foreground text-[11px]"); start.textContent = new Date(minX).toLocaleTimeString(); svg.appendChild(start);
-  const end = document.createElementNS(svgNS, "text"); end.setAttribute("x", width - pad.right); end.setAttribute("y", height - 8); end.setAttribute("text-anchor", "end"); end.setAttribute("class", "fill-muted-foreground text-[11px]"); end.textContent = new Date(maxX).toLocaleTimeString(); svg.appendChild(end);
+  const start = document.createElementNS(svgNS, "text"); start.setAttribute("x", pad.left); start.setAttribute("y", height - 8); start.setAttribute("class", "fill-muted-foreground text-xs"); start.textContent = new Date(minX).toLocaleTimeString(); svg.appendChild(start);
+  const end = document.createElementNS(svgNS, "text"); end.setAttribute("x", width - pad.right); end.setAttribute("y", height - 8); end.setAttribute("text-anchor", "end"); end.setAttribute("class", "fill-muted-foreground text-xs"); end.textContent = new Date(maxX).toLocaleTimeString(); svg.appendChild(end);
   host.replaceChildren(svg);
   const legend = qs("[data-metric-legend]"); legend.replaceChildren(...shown.map((item, index) => { const node = document.createElement("span"); node.className = `inline-flex items-center gap-2 text-xs ${muted}`; const dot = document.createElement("span"); dot.className = "size-2 rounded-full"; dot.style.background = palette[index]; node.append(dot, text(item.key)); return node; }));
 }
@@ -918,7 +948,7 @@ function metricSparkline(item, points) {
 
   const tooltip = el("div", "pointer-events-none absolute top-0 z-10 hidden -translate-x-1/2 rounded-lg border border-border bg-popover px-3 py-2 shadow-xl");
   tooltip.dataset.metricTooltip = "true";
-  tooltip.append(el("p", "whitespace-nowrap text-sm font-semibold tabular-nums"), el("p", `mt-0.5 whitespace-nowrap text-[.65rem] ${muted}`));
+  tooltip.append(el("p", "whitespace-nowrap text-sm font-semibold tabular-nums"), el("p", `mt-0.5 whitespace-nowrap text-xs ${muted}`));
   plot.append(chart, tooltip);
   return plot;
 }
@@ -935,7 +965,7 @@ function metricCard(item) {
   editBadge.dataset.widgetEditBadge = "true";
   editBadge.append(el("span", "size-2 rounded-full bg-primary"), text(humanMetricName(item.key)));
   const controls = el("div", "absolute -right-2 -top-3 z-20 hidden items-center gap-1"); controls.dataset.widgetEditControls = "true";
-  const resize = el("button", "rounded-full border border-border bg-popover px-2.5 py-1.5 font-mono text-[.65rem] text-muted-foreground shadow-lg hover:text-foreground");
+  const resize = el("button", "rounded-full border border-border bg-popover px-2.5 py-1.5 font-mono text-xs text-muted-foreground shadow-lg hover:text-foreground");
   resize.type = "button"; resize.dataset.metricWidgetResize = "true"; resize.setAttribute("aria-label", `Resize ${humanMetricName(item.key)} card`);
   resize.append(el("span", "", "4"), text("/12")); resize.firstElementChild.dataset.widgetSize = "true";
   const remove = el("button", "grid size-8 place-items-center rounded-full border border-border bg-popover text-muted-foreground shadow-lg hover:bg-destructive hover:text-white", "×");
@@ -946,7 +976,7 @@ function metricCard(item) {
   const content = el("div", "p-4");
   const heading = el("div", "flex items-start justify-between gap-4");
   const names = el("div", "min-w-0");
-  names.append(el("p", "truncate text-sm font-semibold", humanMetricName(item.key)), el("p", `mt-0.5 truncate font-mono text-[.65rem] ${muted}`, item.key));
+  names.append(el("p", "truncate text-sm font-semibold", humanMetricName(item.key)), el("p", `mt-0.5 truncate font-mono text-xs ${muted}`, item.key));
   heading.append(names, el("span", "cn-badge shrink-0 border-transparent bg-primary/10 text-primary", metricCategory(item.key)));
   content.append(heading);
   if (!points.length) content.append(el("p", `mt-5 text-sm ${muted}`, "No points in this window."));
@@ -960,7 +990,7 @@ function metricCard(item) {
     const stats = el("dl", "mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3");
     for (const [label, value] of [["Average", avg], ["Low", Math.min(...values)], ["High", Math.max(...values)]]) {
       const stat = el("div", "min-w-0");
-      stat.append(el("dt", `text-[.65rem] uppercase tracking-wider ${muted}`, label), el("dd", "mt-0.5 truncate text-xs font-medium tabular-nums", formatMetricValue(value, item.unit, item.key)));
+      stat.append(el("dt", `text-xs  ${muted}`, label), el("dd", "mt-0.5 truncate text-xs font-medium tabular-nums", formatMetricValue(value, item.unit, item.key)));
       stats.append(stat);
     }
     content.append(stats);
@@ -973,8 +1003,8 @@ function metricCatalogueItem(item) {
   row.dataset.metricCatalogueItem = item.key;
   row.append(el("span", "grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-xs font-semibold text-primary", metricCategory(item.key).slice(0, 2).toUpperCase()));
   const copy = el("div", "min-w-0 flex-1");
-  copy.append(el("p", "truncate text-sm font-medium", humanMetricName(item.key)), el("p", `mt-0.5 truncate font-mono text-[.65rem] ${muted}`, item.key));
-  const size = el("span", `shrink-0 font-mono text-[.65rem] ${muted}`, "4/12"); size.dataset.metricCatalogueSize = "true";
+  copy.append(el("p", "truncate text-sm font-medium", humanMetricName(item.key)), el("p", `mt-0.5 truncate font-mono text-xs ${muted}`, item.key));
+  const size = el("span", `shrink-0 font-mono text-xs ${muted}`, "4/12"); size.dataset.metricCatalogueSize = "true";
   const button = el("button", "cn-button inline-flex shrink-0 items-center justify-center whitespace-nowrap cn-button-variant-outline cn-button-size-sm");
   button.type = "button"; button.dataset.metricWidgetPin = item.key; button.append(el("span", "", "Pin")); button.firstElementChild.dataset.metricWidgetPinLabel = "true";
   row.append(copy, size, button); return row;
@@ -1020,7 +1050,7 @@ function hideMetricTooltip(plot) {
 
 function detailField(label, value) {
   const node = document.createElement("div"); node.className = "min-w-0 bg-card p-3";
-  const key = document.createElement("p"); key.className = `text-[.65rem] font-semibold uppercase tracking-[.15em] ${muted}`; key.appendChild(text(label));
+  const key = document.createElement("p"); key.className = `text-xs  ${muted}`; key.appendChild(text(label));
   const content = document.createElement("p"); content.className = "mt-1 break-words font-mono text-xs"; content.appendChild(text(value || "—"));
   node.append(key, content); return node;
 }
@@ -1039,6 +1069,7 @@ function renderLogInline(row, state = null) {
   row.setAttribute("aria-expanded", "true");
   row.after(inline);
   qs("[data-log-trace-id]", inline).textContent = state?.traceID || row.dataset.traceId;
+  askAbout(qs("[data-log-ask]", inline), { event: row.dataset.eventId, trace: row.dataset.traceId }, "What does this line mean, and what caused it?");
   if (state?.traceError) {
     qs("[data-log-waterfall]", inline).replaceChildren(el("p", `py-6 text-center text-sm ${muted}`, state.traceError));
     return;
@@ -1097,9 +1128,22 @@ async function openDetail(id, shell = globalDetailShell()) {
   const attrs = document.createElement("section"); const heading = document.createElement("h3"); heading.className = "mb-3 font-medium"; heading.appendChild(text(`Attributes · ${Object.keys(event.attributes || {}).length}`));
   const pre = document.createElement("pre"); pre.className = "overflow-x-auto rounded-xl bg-code p-4 font-mono text-xs leading-6 text-code-foreground"; pre.appendChild(text(JSON.stringify(event.attributes || {}, null, 2))); attrs.append(heading, pre);
   qs("[data-detail-content]", shell).replaceChildren(grid, attrs); shell.classList.add("open"); document.body.classList.add("overflow-hidden");
+  askAbout(qs("[data-detail-ask]", shell), { event: id, trace: event.trace_id }, event.signal === "logs"
+    ? "What does this line mean, and what caused it?"
+    : event.signal === "traces" ? "What was this step doing, and is it slower or failing more than usual?" : "What does this measure, and is this value unusual?");
   // Arriving from a drill-down leaves a list to go back to; arriving from a
   // table does not, and an inert button would be worse than none.
   qs("[data-detail-footer]", shell).hidden = shell.dataset.detailScope === "trace" || !lastDrill;
+}
+
+// askAbout points an Ask button at the record it is beside. ask.js listens for the
+// press; the button is only on the page when there is somebody to ask.
+function askAbout(button, { event, trace } = {}, question = "") {
+  if (!button) return;
+  button.hidden = !question;
+  button.dataset.question = question;
+  button.dataset.event = event || "";
+  button.dataset.trace = trace || "";
 }
 
 // A row expands its whole trace immediately underneath itself. Choosing one
@@ -1121,6 +1165,7 @@ function renderTraceInline(row, trace = null) {
   inline.dataset.traceID = row.dataset.traceId;
   row.setAttribute("aria-expanded", "true");
   row.after(inline);
+  askAbout(qs("[data-trace-ask]", inline), { trace: row.dataset.traceId }, "Where did this request spend its time, and did anything go wrong in it?");
   if (!trace) return;
   qs("[data-trace-id]", inline).textContent = trace.trace_id;
   qs("[data-trace-duration]", inline).textContent = `${number.format(Math.round(trace.duration_ms))} ms · ${trace.spans.length} spans`;
@@ -1194,6 +1239,7 @@ function renderDrill() {
     ? `${number.format(drill.total)} ${drill.total === 1 ? "event" : "events"}`
     : `${number.format(shown)} of ${number.format(drill.total)} events`;
   qs("[data-detail-title]", shell).textContent = datum.title || "Selected events";
+  askAbout(qs("[data-detail-ask]", shell));
   qs("[data-detail-footer]", shell).hidden = true;
 
   const template = qs("[data-drill-row-template]");
@@ -1268,52 +1314,48 @@ async function purgeNow() {
 }
 
 async function refreshPage({ facets = false } = {}) {
+  // Most of what is below moves only when somebody changes it. A mount reads all
+  // of it; a tick reads what was written since the last one, by whoever and from
+  // wherever (changes.js), and leaves the rest alone.
+  if (facets) readEverything();
+  const asked = changed();
+  const written = facets ? null : await asked;
+  const due = (...areas) => facets || written.has("all") || areas.some((area) => written.has(area));
   const work = [refreshSignal("logs"), refreshSignal("traces"), refreshSignal("metrics"), refreshMetrics(), loadSettings()];
   if (qs("[data-stat]") || qs("[data-instance-list]")) work.push(refreshSummary());
-  // The overview widget is live; the editor is mount-and-write so a background
-  // refresh never replaces fields while somebody is typing in them.
-  if ((dashboardWidgetPinned("health") && qs("[data-status-widget]")) || (facets && qs("[data-check-rows]"))) work.push(refreshHealthChecks());
+  if ((dashboardWidgetPinned("health") && qs("[data-status-widget]")) || (due("checks") && qs("[data-check-rows]"))) work.push(refreshHealthChecks());
   if (qs("[data-view-grid]")) work.push(refreshViews());
-  if (facets && dashboardWidgetPinned("views")) work.push(refreshDashboardViews());
+  // Guard's own comparison, at its own pace: findings.js decides when.
+  if (dashboardWidgetPinned("findings") || qs("[data-finding-strip]")) work.push(refreshFindings(facets));
+  if (due("assistant")) work.push(refreshAsk(), refreshAssistant());
+  if (due("views") && dashboardWidgetPinned("views")) work.push(refreshDashboardViews());
   if (qs("[data-cluster-rows]") || qs("[data-cluster-cards]") || (qs("[data-topology]") && (dashboardWidgetPinned("cluster-map") || dashboardWidgetPinned("cluster")))) work.push(refreshCluster());
+  // An account whole, and only while its sheet is open.
+  if (qs("[data-networks]")) work.push(refreshNetworks());
   // One machine's own page reads one machine, on the same tick as everything else.
   if (qs("[data-machine-card]")) work.push(refreshMachine());
-  // Forced only alongside a facets refresh — a mount or an explicit click —
-  // because behind this one is a provider's API, not guard's database.
-  if (qs("[data-registry-overview]")) work.push(refreshRegistries(facets));
-  if (qs("[data-cloud-accounts]") || qs("[data-import-rows]")) work.push(refreshCloud());
-  // Guard's own SQLite, but it changes when a person presses something rather
-  // than when telemetry arrives — so it is read on a mount and after a change,
-  // not on the tick.
-  if (facets && qs("[data-member-rows]")) work.push(refreshMembers());
-  // Guard's own configuration: it changes when somebody saves the form, never on
-  // its own — so a mount and a press, not the tick.
-  if (facets && qs("[data-config-groups]")) work.push(refreshConfig());
-  // What a backup would hold: counts of guard's own rows, which move when
-  // somebody adds a machine rather than when telemetry arrives.
-  if (facets && qs("[data-backup-sections]")) work.push(refreshBackup());
-  // The alert rules and their destinations: guard's own SQLite, but read on a
-  // mount and after a change rather than on the tick. Nothing here moves
-  // except when somebody edits it — and a row being redrawn under a cursor
-  // mid-edit is the one thing this page must not do.
-  if (facets && qs("[data-webhooks]")) work.push(refreshAlerts());
+  // Forced only when there is a reason to be — a mount, a press, something
+  // written — because behind this one is a provider's API, not guard's database.
+  if (qs("[data-registry-overview]")) work.push(refreshRegistries(due("registries", "cloud")));
+  if (due("cloud") && qs("[data-cloud-accounts]")) work.push(refreshCloud());
+  if (due("members", "config") && qs("[data-member-rows]")) work.push(refreshMembers());
+  if (due("config", "settings") && qs("[data-config-groups]")) work.push(refreshConfig());
+  // What a backup would hold: counts of guard's own rows, whoever's they are.
+  if ((facets || written.size) && qs("[data-backup-sections]")) work.push(refreshBackup());
+  // A rule names a machine, a stored command or a saved view, and a destination.
+  if (due("webhooks", "cluster", "views") && qs("[data-webhooks]")) work.push(refreshAlerts());
   // The deploys page is both: the groups and templates move only when somebody
-  // saves a form, and a run moves by itself, machine by machine. Watching that
-  // happen is the reason to deploy from here, so it is on the tick — one small
-  // query for the runs still going, and the lists only on a mount.
-  if (qs("[data-deploy-rows]")) work.push(refreshDeploys(facets));
-  // The storage page reads the provider, so it refreshes on a mount or an
-  // explicit press — never on the three-second tick.
-  if (facets && qs("[data-storage-rows]")) work.push(refreshStorage());
-  // The secrets page is guard's own SQLite and moves only when somebody edits
-  // it — and a value being redrawn under a cursor mid-edit is the one thing
-  // this page must not do. So: on a mount and after a change, never on the
-  // tick.
-  if (facets && qs("[data-secret-envs]")) work.push(refreshSecrets());
+  // saves a form or a machine is renamed, and a run moves by itself, machine by
+  // machine. Watching that happen is the reason to deploy from here, so it is on
+  // the tick — one small query for the runs still going, and the lists only when
+  // there is something new in them.
+  if (qs("[data-deploy-rows]")) work.push(refreshDeploys(due("deploy", "cluster", "webhooks", "secrets", "cloud")));
+  if (due("cloud") && qs("[data-storage-rows]")) work.push(refreshStorage());
+  if (due("secrets") && qs("[data-secret-envs]")) work.push(refreshSecrets());
   // Analytics is a rollup keyed by whole UTC days, read over a window of at
   // least one of them: a three-second tick would redraw the same numbers a
-  // thousand times an hour. A mount and a press, like the pages behind an API.
-  if (facets && qs("[data-analytics-page]")) work.push(refreshAnalytics());
+  // thousand times an hour. So a mount, a press, and somebody pinning an action.
+  if (due("analytics") && qs("[data-analytics-page]")) work.push(refreshAnalytics());
   if (facets) {
     renderLinkedFilter();
     work.push(refreshFacets());
@@ -1321,12 +1363,54 @@ async function refreshPage({ facets = false } = {}) {
   await Promise.allSettled(work);
 }
 
+const tickEvery = 3000;
+// How long after the last movement a tick waits, and for how long it lets itself
+// be put off. Rebuilding a table under a moving pointer stutters; a tick that
+// gave up its turn for that used to wait three more seconds for the next one,
+// and one unlucky enough to be moved over every time never came.
+const settle = 500;
+const patience = 6000;
+let lastTick = Date.now();
+
 async function liveTick() {
-  if (live && !refreshInFlight && document.visibilityState === "visible" && Date.now() - lastInteraction > 500) {
+  clearTimeout(liveTimer);
+  const now = Date.now();
+  const still = now - lastInteraction;
+  if (live && !refreshInFlight && document.visibilityState === "visible") {
+    if (still < settle && now - lastTick < patience) {
+      liveTimer = setTimeout(liveTick, settle - still);
+      return;
+    }
     refreshInFlight = true;
+    lastTick = now;
     try { await refreshPage(); } finally { refreshInFlight = false; }
   }
-  liveTimer = setTimeout(liveTick, 3000);
+  // Replaced rather than added to: something else may have ticked meanwhile.
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(liveTick, tickEvery);
+}
+
+// Coming back to the tab is asking what has happened since. A hidden one stops
+// reading, so without this the first thing on screen is however old it was.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") liveTick();
+});
+
+// And so is having just saved something. Not on the instant: the page that saved
+// is usually reading its own row again, and two saves in a row are one refresh.
+let writtenTimer;
+document.addEventListener("guard:written", () => {
+  clearTimeout(writtenTimer);
+  writtenTimer = setTimeout(afterWrite, 150);
+});
+
+async function afterWrite() {
+  if (document.visibilityState !== "visible") return;
+  // One in the middle of reading may have started before the save.
+  if (refreshInFlight) { writtenTimer = setTimeout(afterWrite, 150); return; }
+  refreshInFlight = true;
+  lastTick = Date.now();
+  try { await refreshPage(); } finally { refreshInFlight = false; }
 }
 
 // ---------------------------------------------------------------------------
@@ -1532,7 +1616,7 @@ async function refreshHost() {
   panel.replaceChildren(...rows.map(([label, value]) => {
     const cell = el("div");
     cell.append(
-      el("dt", "text-xs font-medium uppercase tracking-wider text-muted-foreground", label),
+      el("dt", "text-xs font-medium text-muted-foreground", label),
       el("dd", "mt-1 text-sm break-words", value || "—"),
     );
     return cell;
@@ -1607,6 +1691,7 @@ globalThis.guardPageMount = (page) => {
   readSignalURLState(page);
   syncSignalURL(page);
   mountSignalList();
+  showSettingsSection();
   if (page === "home") applyDashboardLayout();
   if (page === initializedPage && initialRefresh) {
     const pending = initialRefresh;
@@ -1897,4 +1982,12 @@ readLinkedFilter();
 readSignalURLState(initializedPage);
 syncSignalURL(initializedPage);
 initialRefresh = refreshPage({ facets: true });
-liveTimer = setTimeout(liveTick, 3000);
+liveTimer = setTimeout(liveTick, tickEvery);
+
+// A profile picture that will not load takes itself away, and the initials it was
+// lying over are what is left. `error` does not bubble, so this listens on the
+// way down; the sweep is for one that failed before this module was here.
+document.addEventListener("error", (event) => {
+  if (event.target instanceof HTMLImageElement && event.target.closest("[data-avatar]")) event.target.remove();
+}, true);
+for (const picture of qsa("[data-avatar] img")) if (picture.complete && !picture.naturalWidth) picture.remove();

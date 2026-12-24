@@ -144,7 +144,10 @@ func TestHealthCheckDowntimeClosesOnNextProbeAndSplitsDays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	start := time.Date(2026, 7, 2, 23, 59, 30, 0, time.UTC)
+	// Half a minute before a midnight, and a recent one: the public page shows
+	// ninety days, so a date written out here is a test that starts failing three
+	// months after it was written.
+	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -1).Add(-30 * time.Second)
 	if err := store.RecordHealthCheck(check.ID, Check{OK: false, CheckedAt: start}); err != nil {
 		t.Fatal(err)
 	}

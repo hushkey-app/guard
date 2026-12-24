@@ -110,7 +110,20 @@ CREATE TABLE IF NOT EXISTS deploy_state (
 	// the same reason the cluster's migration does this rather than trusting
 	// its CREATE.
 	for table, columns := range map[string]map[string]string{
-		"deploy_groups": {"webhook_id": "INTEGER NOT NULL DEFAULT 0"},
+		"deploy_groups": {
+			"webhook_id": "INTEGER NOT NULL DEFAULT 0",
+			// A group that is a private network rather than a list somebody
+			// keeps: which one, what it was called when last read, and the
+			// machines on it that this group leaves alone. Its members are
+			// still rows in deploy_group_nodes, written by SyncFleet, so a run
+			// neither knows nor cares which kind of group it was started from
+			// — and a deploy still works while the provider is not answering.
+			"vpc_account_id": "INTEGER NOT NULL DEFAULT 0",
+			"vpc_id":         "TEXT NOT NULL DEFAULT ''",
+			"vpc_name":       "TEXT NOT NULL DEFAULT ''",
+			"left_out":       "TEXT NOT NULL DEFAULT '[]'",
+		},
+		"deploy_runs": {"image_gone": "INTEGER NOT NULL DEFAULT 0"},
 		"deploy_state": {
 			"current_version":   "INTEGER NOT NULL DEFAULT 0",
 			"last_good_version": "INTEGER NOT NULL DEFAULT 0",
@@ -150,22 +163,41 @@ WHERE current_version = 0`); err != nil {
 // because the API turns it into a 409 rather than a 400.
 var ErrDeployLocked = errors.New("this machine is locked: nothing can be deployed to it")
 
+const groupColumns = `id, name, webhook_id, created_ns, updated_ns, vpc_account_id, vpc_id, vpc_name, left_out`
+
+func scanGroup(scan func(...any) error) (model.DeployGroup, error) {
+	var group model.DeployGroup
+	var created, updated int64
+	var vpc model.DeployVPC
+	var leftOut string
+	if err := scan(&group.ID, &group.Name, &group.WebhookID, &created, &updated,
+		&vpc.AccountID, &vpc.ID, &vpc.Name, &leftOut); err != nil {
+		return model.DeployGroup{}, err
+	}
+	group.CreatedAt = time.Unix(0, created).UTC()
+	group.UpdatedAt = time.Unix(0, updated).UTC()
+	if vpc.ID != "" {
+		group.VPC = &vpc
+		// Unreadable is nobody left out rather than a page that will not open;
+		// the review before a deploy names every machine it is about to touch.
+		_ = json.Unmarshal([]byte(leftOut), &group.LeftOut)
+	}
+	return group, nil
+}
+
 // DeployGroups is every group, with its machines.
 func (s *Store) DeployGroups() ([]model.DeployGroup, error) {
-	rows, err := s.rdb.Query(`SELECT id, name, webhook_id, created_ns, updated_ns FROM deploy_groups ORDER BY name`)
+	rows, err := s.rdb.Query(`SELECT ` + groupColumns + ` FROM deploy_groups ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	groups := []model.DeployGroup{}
 	for rows.Next() {
-		var group model.DeployGroup
-		var created, updated int64
-		if err := rows.Scan(&group.ID, &group.Name, &group.WebhookID, &created, &updated); err != nil {
+		group, err := scanGroup(rows.Scan)
+		if err != nil {
 			return nil, err
 		}
-		group.CreatedAt = time.Unix(0, created).UTC()
-		group.UpdatedAt = time.Unix(0, updated).UTC()
 		groups = append(groups, group)
 	}
 	if err := rows.Err(); err != nil {
@@ -184,15 +216,10 @@ func (s *Store) DeployGroups() ([]model.DeployGroup, error) {
 
 // DeployGroup is one of them.
 func (s *Store) DeployGroup(id int64) (model.DeployGroup, error) {
-	var group model.DeployGroup
-	var created, updated int64
-	err := s.rdb.QueryRow(`SELECT id, name, webhook_id, created_ns, updated_ns FROM deploy_groups WHERE id = ?`, id).
-		Scan(&group.ID, &group.Name, &group.WebhookID, &created, &updated)
+	group, err := scanGroup(s.rdb.QueryRow(`SELECT `+groupColumns+` FROM deploy_groups WHERE id = ?`, id).Scan)
 	if err != nil {
 		return model.DeployGroup{}, err
 	}
-	group.CreatedAt = time.Unix(0, created).UTC()
-	group.UpdatedAt = time.Unix(0, updated).UTC()
 	members, err := s.groupMembers(id)
 	if err != nil {
 		return model.DeployGroup{}, err
@@ -240,6 +267,11 @@ func memberIDs(members []model.DeployMember) []int64 {
 //
 // The whole membership at once, like the machine's environment and the command
 // list: it is one thing somebody edits.
+//
+// A group made of a private network has no membership to send. What is on the
+// network decides it, SyncFleet writes it, and all this keeps is which machines
+// to leave alone — so NodeIDs is ignored, and a group that moved to another
+// network is empty until the next sync says who is there.
 func (s *Store) SaveDeployGroup(group model.DeployGroup) (model.DeployGroup, error) {
 	name := strings.TrimSpace(group.Name)
 	if name == "" {
@@ -252,8 +284,30 @@ func (s *Store) SaveDeployGroup(group model.DeployGroup) (model.DeployGroup, err
 	defer tx.Rollback() //nolint:errcheck
 	now := time.Now().UnixNano()
 	id := group.ID
+	vpc := model.DeployVPC{}
+	leftOut := []byte("[]")
+	if group.VPC != nil {
+		vpc = *group.VPC
+		if vpc.AccountID <= 0 || strings.TrimSpace(vpc.ID) == "" {
+			return model.DeployGroup{}, errors.New("say which network this group is")
+		}
+		group.NodeIDs = nil
+		if len(group.LeftOut) > 0 {
+			if leftOut, err = json.Marshal(group.LeftOut); err != nil {
+				return model.DeployGroup{}, err
+			}
+		}
+	}
+	var before string
+	if id != 0 {
+		if err := tx.QueryRow(`SELECT vpc_account_id || '/' || vpc_id FROM deploy_groups WHERE id = ?`, id).Scan(&before); err != nil {
+			return model.DeployGroup{}, err
+		}
+	}
 	if id == 0 {
-		result, err := tx.Exec(`INSERT INTO deploy_groups(name, webhook_id, created_ns, updated_ns) VALUES(?,?,?,?)`, name, group.WebhookID, now, now)
+		result, err := tx.Exec(`INSERT INTO deploy_groups(name, webhook_id, created_ns, updated_ns,
+vpc_account_id, vpc_id, vpc_name, left_out) VALUES(?,?,?,?,?,?,?,?)`, name, group.WebhookID, now, now,
+			vpc.AccountID, vpc.ID, vpc.Name, string(leftOut))
 		if err != nil {
 			return model.DeployGroup{}, groupNameError(err)
 		}
@@ -261,7 +315,9 @@ func (s *Store) SaveDeployGroup(group model.DeployGroup) (model.DeployGroup, err
 			return model.DeployGroup{}, err
 		}
 	} else {
-		result, err := tx.Exec(`UPDATE deploy_groups SET name = ?, webhook_id = ?, updated_ns = ? WHERE id = ?`, name, group.WebhookID, now, id)
+		result, err := tx.Exec(`UPDATE deploy_groups SET name = ?, webhook_id = ?, updated_ns = ?,
+vpc_account_id = ?, vpc_id = ?, vpc_name = ?, left_out = ? WHERE id = ?`, name, group.WebhookID, now,
+			vpc.AccountID, vpc.ID, vpc.Name, string(leftOut), id)
 		if err != nil {
 			return model.DeployGroup{}, groupNameError(err)
 		}
@@ -269,8 +325,13 @@ func (s *Store) SaveDeployGroup(group model.DeployGroup) (model.DeployGroup, err
 			return model.DeployGroup{}, sql.ErrNoRows
 		}
 	}
-	if _, err := tx.Exec(`DELETE FROM deploy_group_nodes WHERE group_id = ?`, id); err != nil {
-		return model.DeployGroup{}, err
+	// The same network as before keeps its machines until they are worked out
+	// again, a moment from now. Emptying it here would be a group with nothing in
+	// it for as long as that takes.
+	if group.VPC == nil || before != fmt.Sprintf("%d/%s", vpc.AccountID, vpc.ID) {
+		if _, err := tx.Exec(`DELETE FROM deploy_group_nodes WHERE group_id = ?`, id); err != nil {
+			return model.DeployGroup{}, err
+		}
 	}
 	seen := map[int64]bool{}
 	for position, nodeID := range group.NodeIDs {
@@ -298,9 +359,13 @@ func (s *Store) SaveDeployGroup(group model.DeployGroup) (model.DeployGroup, err
 	return s.DeployGroup(id)
 }
 
+// ErrGroupName is a name another group has. Its own error because a group made
+// from a network is named by guard, which can then try another.
+var ErrGroupName = errors.New("a group with that name already exists")
+
 func groupNameError(err error) error {
 	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-		return errors.New("a group with that name already exists")
+		return ErrGroupName
 	}
 	return err
 }
@@ -608,9 +673,9 @@ func (s *Store) DeployRun(id int64) (model.DeployRun, error) {
 	var run model.DeployRun
 	var started, finished, awaiting int64
 	err := s.rdb.QueryRow(`SELECT id,group_id,group_name,template_id,template_version,template_name,service_name,
-image,tag,mode,status,rollback,started_ns,finished_ns,awaiting_ns FROM deploy_runs WHERE id = ?`, id).
+image,tag,mode,status,rollback,image_gone,started_ns,finished_ns,awaiting_ns FROM deploy_runs WHERE id = ?`, id).
 		Scan(&run.ID, &run.GroupID, &run.GroupName, &run.TemplateID, &run.TemplateVersion, &run.TemplateName,
-			&run.ServiceName, &run.Image, &run.Tag, &run.Mode, &run.Status, &run.Rollback, &started, &finished, &awaiting)
+			&run.ServiceName, &run.Image, &run.Tag, &run.Mode, &run.Status, &run.Rollback, &run.ImageGone, &started, &finished, &awaiting)
 	if err != nil {
 		return model.DeployRun{}, err
 	}

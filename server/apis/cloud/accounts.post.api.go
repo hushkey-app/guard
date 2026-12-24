@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/hushkey-app/guard/internal/telemetry/model"
+	"github.com/hushkey-app/guard/server/apis/fleet"
 	"github.com/hushkey-app/guard/server/apis/store"
 	"github.com/mirairoad/howl-go/core/api"
 )
@@ -45,6 +46,7 @@ var AddAccount = api.Define(api.Spec[api.None, model.ProviderAccount, model.Prov
 		slog.Info("cloud account added",
 			slog.Int64("account", saved.ID), slog.String("name", saved.Name),
 			slog.String("provider", saved.Provider))
+		fleet.Get().Stir()
 		return saved, nil
 	},
 })

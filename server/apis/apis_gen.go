@@ -5,38 +5,41 @@ package apis
 
 import (
 	e0 "github.com/hushkey-app/guard/server/apis/analytics"
-	e1 "github.com/hushkey-app/guard/server/apis/backup"
-	e2 "github.com/hushkey-app/guard/server/apis/checks"
-	e3 "github.com/hushkey-app/guard/server/apis/checks/incidents"
-	e4 "github.com/hushkey-app/guard/server/apis/checks/incidents/updates"
-	e5 "github.com/hushkey-app/guard/server/apis/cloud"
-	e6 "github.com/hushkey-app/guard/server/apis/cloud/accounts"
-	e7 "github.com/hushkey-app/guard/server/apis/cloud/storage"
-	e8 "github.com/hushkey-app/guard/server/apis/cluster"
-	e9 "github.com/hushkey-app/guard/server/apis/cluster/env"
-	e10 "github.com/hushkey-app/guard/server/apis/cluster/monitors"
-	e11 "github.com/hushkey-app/guard/server/apis/cluster/provider"
-	e12 "github.com/hushkey-app/guard/server/apis/config"
-	e13 "github.com/hushkey-app/guard/server/apis/deploy"
-	e14 "github.com/hushkey-app/guard/server/apis/deploy/groups"
-	e15 "github.com/hushkey-app/guard/server/apis/deploy/runs"
-	e16 "github.com/hushkey-app/guard/server/apis/deploy/templates"
-	e17 "github.com/hushkey-app/guard/server/apis/events"
-	e18 "github.com/hushkey-app/guard/server/apis/info"
-	e19 "github.com/hushkey-app/guard/server/apis/logs"
-	e20 "github.com/hushkey-app/guard/server/apis/members"
-	e21 "github.com/hushkey-app/guard/server/apis/metrics"
-	e22 "github.com/hushkey-app/guard/server/apis/registries"
-	e23 "github.com/hushkey-app/guard/server/apis/secrets"
-	e24 "github.com/hushkey-app/guard/server/apis/secrets/envs"
-	e25 "github.com/hushkey-app/guard/server/apis/secrets/keys"
-	e26 "github.com/hushkey-app/guard/server/apis/secrets/values"
-	e27 "github.com/hushkey-app/guard/server/apis/settings"
-	e28 "github.com/hushkey-app/guard/server/apis/status"
-	e29 "github.com/hushkey-app/guard/server/apis/traces"
-	e30 "github.com/hushkey-app/guard/server/apis/update"
-	e31 "github.com/hushkey-app/guard/server/apis/views"
-	e32 "github.com/hushkey-app/guard/server/apis/webhooks"
+	e1 "github.com/hushkey-app/guard/server/apis/assistant"
+	e2 "github.com/hushkey-app/guard/server/apis/assistant/keys"
+	e3 "github.com/hushkey-app/guard/server/apis/backup"
+	e4 "github.com/hushkey-app/guard/server/apis/checks"
+	e5 "github.com/hushkey-app/guard/server/apis/checks/incidents"
+	e6 "github.com/hushkey-app/guard/server/apis/checks/incidents/updates"
+	e7 "github.com/hushkey-app/guard/server/apis/cloud"
+	e8 "github.com/hushkey-app/guard/server/apis/cloud/accounts"
+	e9 "github.com/hushkey-app/guard/server/apis/cloud/storage"
+	e10 "github.com/hushkey-app/guard/server/apis/cluster"
+	e11 "github.com/hushkey-app/guard/server/apis/cluster/env"
+	e12 "github.com/hushkey-app/guard/server/apis/cluster/monitors"
+	e13 "github.com/hushkey-app/guard/server/apis/cluster/provider"
+	e14 "github.com/hushkey-app/guard/server/apis/config"
+	e15 "github.com/hushkey-app/guard/server/apis/deploy"
+	e16 "github.com/hushkey-app/guard/server/apis/deploy/groups"
+	e17 "github.com/hushkey-app/guard/server/apis/deploy/runs"
+	e18 "github.com/hushkey-app/guard/server/apis/deploy/templates"
+	e19 "github.com/hushkey-app/guard/server/apis/events"
+	e20 "github.com/hushkey-app/guard/server/apis/info"
+	e21 "github.com/hushkey-app/guard/server/apis/logs"
+	e22 "github.com/hushkey-app/guard/server/apis/members"
+	e23 "github.com/hushkey-app/guard/server/apis/metrics"
+	e24 "github.com/hushkey-app/guard/server/apis/registries"
+	e25 "github.com/hushkey-app/guard/server/apis/registries/retention"
+	e26 "github.com/hushkey-app/guard/server/apis/secrets"
+	e27 "github.com/hushkey-app/guard/server/apis/secrets/envs"
+	e28 "github.com/hushkey-app/guard/server/apis/secrets/keys"
+	e29 "github.com/hushkey-app/guard/server/apis/secrets/values"
+	e30 "github.com/hushkey-app/guard/server/apis/settings"
+	e31 "github.com/hushkey-app/guard/server/apis/status"
+	e32 "github.com/hushkey-app/guard/server/apis/traces"
+	e33 "github.com/hushkey-app/guard/server/apis/update"
+	e34 "github.com/hushkey-app/guard/server/apis/views"
+	e35 "github.com/hushkey-app/guard/server/apis/webhooks"
 	"github.com/mirairoad/howl-go/core/api"
 )
 
@@ -44,150 +47,165 @@ import (
 // Pass it to api.Register together with the application's api.Config.
 func FsApiRoutes() []api.Route {
 	return []api.Route{
-		api.At("GET", "/api/analytics", e0.Index),
-		api.At("GET", "/api/analytics/actions", e0.Actions),
-		api.At("POST", "/api/analytics/actions", e0.Pin),
-		api.At("GET", "/api/analytics/health", e0.Health),
-		api.At("GET", "/api/analytics/path", e0.Path),
-		api.At("POST", "/api/analytics/preview", e0.Preview),
-		api.At("GET", "/api/analytics/rules", e0.Rules),
-		api.At("POST", "/api/analytics/rules", e0.SaveRules),
-		api.At("DELETE", "/api/analytics/{id}", e0.Remove),
-		api.At("GET", "/api/backup", e1.Summary),
-		api.At("POST", "/api/backup", e1.Export),
-		api.At("POST", "/api/backup/restore", e1.Apply),
-		api.At("GET", "/api/checks", e2.List),
-		api.At("POST", "/api/checks", e2.Add),
-		api.At("GET", "/api/checks/incidents", e3.List),
-		api.At("POST", "/api/checks/incidents", e3.Add),
-		api.At("POST", "/api/checks/incidents/updates", e3.AddUpdate),
-		api.At("DELETE", "/api/checks/incidents/updates/{id}", e4.Remove),
-		api.At("PUT", "/api/checks/incidents/updates/{id}", e4.Save),
-		api.At("DELETE", "/api/checks/incidents/{id}", e3.Remove),
-		api.At("PUT", "/api/checks/incidents/{id}", e3.Save),
-		api.At("POST", "/api/checks/run", e2.Run),
-		api.At("DELETE", "/api/checks/{id}", e2.Remove),
-		api.At("PUT", "/api/checks/{id}", e2.Update),
-		api.At("GET", "/api/cloud/accounts", e5.Accounts),
-		api.At("POST", "/api/cloud/accounts", e5.AddAccount),
-		api.At("PUT", "/api/cloud/accounts/s3", e6.SetS3),
-		api.At("DELETE", "/api/cloud/accounts/{id}", e6.Remove),
-		api.At("GET", "/api/cloud/providers", e5.Providers),
-		api.At("DELETE", "/api/cloud/storage", e7.Remove),
-		api.At("GET", "/api/cloud/storage", e7.Overview),
-		api.At("POST", "/api/cloud/storage", e7.Create),
-		api.At("POST", "/api/cloud/storage/keys", e7.Keys),
-		api.At("PUT", "/api/cloud/storage/label", e7.Label),
-		api.At("POST", "/api/cloud/storage/link", e7.Link),
-		api.At("GET", "/api/cloud/storage/objects", e7.Objects),
-		api.At("GET", "/api/cloud/storage/options", e7.Options),
-		api.At("POST", "/api/cloud/storage/regenerate", e7.Regenerate),
-		api.At("GET", "/api/cluster", e8.List),
-		api.At("POST", "/api/cluster", e8.Add),
-		api.At("PUT", "/api/cluster/actions", e8.Actions),
-		api.At("PUT", "/api/cluster/assign", e8.Assign),
-		api.At("POST", "/api/cluster/check", e8.CheckNow),
-		api.At("POST", "/api/cluster/duplicate", e8.Duplicate),
-		api.At("GET", "/api/cluster/env", e9.Read),
-		api.At("PUT", "/api/cluster/env", e9.Save),
-		api.At("POST", "/api/cluster/env/inject", e9.Inject),
-		api.At("POST", "/api/cluster/exec", e8.Exec),
-		api.At("GET", "/api/cluster/monitors", e10.List),
-		api.At("PUT", "/api/cluster/monitors", e10.Save),
-		api.At("DELETE", "/api/cluster/monitors/{id}", e10.Delete),
-		api.At("GET", "/api/cluster/provider", e11.Instance),
-		api.At("POST", "/api/cluster/provider/import", e11.Import),
-		api.At("GET", "/api/cluster/provider/instances", e11.Instances),
-		api.At("PUT", "/api/cluster/provider/link", e11.Link),
-		api.At("POST", "/api/cluster/provider/power", e11.Power),
-		api.At("POST", "/api/cluster/provider/restore", e11.Restore),
-		api.At("DELETE", "/api/cluster/provider/snapshots", e11.DeleteSnapshot),
-		api.At("GET", "/api/cluster/provider/snapshots", e11.Snapshots),
-		api.At("PATCH", "/api/cluster/provider/snapshots", e11.UpdateSnapshot),
-		api.At("POST", "/api/cluster/provider/snapshots", e11.TakeSnapshot),
-		api.At("POST", "/api/cluster/run", e8.Run),
-		api.At("GET", "/api/cluster/runs", e8.Runs),
-		api.At("POST", "/api/cluster/ssh", e8.SSHCheck),
-		api.At("POST", "/api/cluster/stats", e8.SampleNow),
-		api.At("GET", "/api/cluster/topology", e8.Topology),
-		api.At("DELETE", "/api/cluster/{id}", e8.Remove),
-		api.At("GET", "/api/cluster/{id}", e8.Read),
-		api.At("PUT", "/api/cluster/{id}", e8.Update),
-		api.At("GET", "/api/config", e12.Read),
-		api.At("PUT", "/api/config", e12.Update),
-		api.At("POST", "/api/config/generate", e12.Generate),
-		api.At("POST", "/api/config/restart", e12.Restart),
-		api.At("POST", "/api/deploy", e13.Deploy),
-		api.At("POST", "/api/deploy/cancel", e13.Cancel),
-		api.At("GET", "/api/deploy/groups", e14.Groups),
-		api.At("POST", "/api/deploy/groups", e14.Save),
-		api.At("DELETE", "/api/deploy/groups/{id}", e14.Remove),
-		api.At("GET", "/api/deploy/prepare", e13.Preparing),
-		api.At("POST", "/api/deploy/prepare", e13.Prepare),
-		api.At("POST", "/api/deploy/resolve", e13.Resolve),
-		api.At("GET", "/api/deploy/runs", e15.Runs),
-		api.At("GET", "/api/deploy/runs/{id}", e15.Read),
-		api.At("GET", "/api/deploy/state", e13.State),
-		api.At("GET", "/api/deploy/templates", e16.Templates),
-		api.At("POST", "/api/deploy/templates", e16.Save),
-		api.At("DELETE", "/api/deploy/templates/{id}", e16.Remove),
-		api.At("GET", "/api/deploy/templates/{id}", e16.Read),
-		api.At("GET", "/api/events", e17.List),
-		api.At("GET", "/api/events/{id}", e17.ByID),
-		api.At("GET", "/api/facets", Facets),
-		api.At("GET", "/api/info", e18.Instance),
-		api.At("GET", "/api/logs", e19.List),
-		api.At("POST", "/api/logs", e19.Write),
-		api.At("GET", "/api/members", e20.List),
-		api.At("POST", "/api/members", e20.Add),
-		api.At("DELETE", "/api/members/{email}", e20.Remove),
-		api.At("GET", "/api/metrics/series", e21.Series),
-		api.At("DELETE", "/api/registries", e22.Remove),
-		api.At("GET", "/api/registries", e22.Overview),
-		api.At("POST", "/api/registries", e22.Create),
-		api.At("GET", "/api/registries/options", e22.Options),
-		api.At("DELETE", "/api/registries/repos", e22.DeleteRepo),
-		api.At("GET", "/api/registries/repos", e22.Repos),
-		api.At("DELETE", "/api/registries/tags", e22.DeleteTag),
-		api.At("GET", "/api/registries/tags", e22.Tags),
-		api.At("GET", "/api/secrets", e23.List),
-		api.At("POST", "/api/secrets", e23.Save),
-		api.At("GET", "/api/secrets/compare", e23.CompareEnvs),
-		api.At("GET", "/api/secrets/envs", e24.List),
-		api.At("POST", "/api/secrets/envs", e24.Save),
-		api.At("DELETE", "/api/secrets/envs/{id}", e24.Delete),
-		api.At("GET", "/api/secrets/export", e23.ExportEnv),
-		api.At("POST", "/api/secrets/import", e23.Import),
-		api.At("GET", "/api/secrets/keys", e25.List),
-		api.At("POST", "/api/secrets/keys", e25.Create),
-		api.At("DELETE", "/api/secrets/keys/{id}", e25.Revoke),
-		api.At("GET", "/api/secrets/values", e26.List),
-		api.At("PUT", "/api/secrets/values", e26.Save),
-		api.At("DELETE", "/api/secrets/values/{id}", e26.Delete),
-		api.At("DELETE", "/api/secrets/{id}", e23.Delete),
-		api.At("GET", "/api/settings", e27.Read),
-		api.At("PUT", "/api/settings", e27.Update),
-		api.At("POST", "/api/settings/purge", e27.Purge),
-		api.At("GET", "/api/status", e28.Public),
-		api.At("GET", "/api/summary", Summary),
-		api.At("GET", "/api/traces/{id}", e29.ByID),
-		api.At("GET", "/api/update", e30.State),
-		api.At("POST", "/api/update", e30.Apply),
-		api.At("POST", "/api/update/check", e30.Check),
-		api.At("GET", "/api/views", e31.List),
-		api.At("POST", "/api/views", e31.Create),
-		api.At("GET", "/api/views/catalogue", e31.Catalogue),
-		api.At("GET", "/api/views/data", e31.Data),
-		api.At("POST", "/api/views/drill", e31.Drill),
-		api.At("PUT", "/api/views/order", e31.Order),
-		api.At("POST", "/api/views/preview", e31.Preview),
-		api.At("POST", "/api/views/samples", e31.Samples),
-		api.At("DELETE", "/api/views/{id}", e31.Remove),
-		api.At("PUT", "/api/views/{id}", e31.Update),
-		api.At("GET", "/api/webhooks", e32.List),
-		api.At("PUT", "/api/webhooks", e32.Save),
-		api.At("POST", "/api/webhooks/test", e32.Test),
-		api.At("DELETE", "/api/webhooks/{id}", e32.Delete),
-		api.At("GET", "/healthz", Health),
+		api.At(api.GET, "/api/analytics", e0.Index),
+		api.At(api.GET, "/api/analytics/actions", e0.Actions),
+		api.At(api.POST, "/api/analytics/actions", e0.Pin),
+		api.At(api.GET, "/api/analytics/health", e0.Health),
+		api.At(api.GET, "/api/analytics/path", e0.Path),
+		api.At(api.POST, "/api/analytics/preview", e0.Preview),
+		api.At(api.GET, "/api/analytics/rules", e0.Rules),
+		api.At(api.POST, "/api/analytics/rules", e0.SaveRules),
+		api.At(api.DELETE, "/api/analytics/{id}", e0.Remove),
+		api.At(api.DELETE, "/api/assistant", e1.Disconnect),
+		api.At(api.GET, "/api/assistant", e1.Setup),
+		api.At(api.PUT, "/api/assistant", e1.Save),
+		api.At(api.GET, "/api/assistant/keys", e2.List),
+		api.At(api.POST, "/api/assistant/keys", e2.Create),
+		api.At(api.DELETE, "/api/assistant/keys/{id}", e2.Revoke),
+		api.At(api.GET, "/api/backup", e3.Summary),
+		api.At(api.POST, "/api/backup", e3.Export),
+		api.At(api.POST, "/api/backup/restore", e3.Apply),
+		api.At(api.GET, "/api/changes", Changes),
+		api.At(api.GET, "/api/checks", e4.List),
+		api.At(api.POST, "/api/checks", e4.Add),
+		api.At(api.GET, "/api/checks/incidents", e5.List),
+		api.At(api.POST, "/api/checks/incidents", e5.Add),
+		api.At(api.POST, "/api/checks/incidents/updates", e5.AddUpdate),
+		api.At(api.DELETE, "/api/checks/incidents/updates/{id}", e6.Remove),
+		api.At(api.PUT, "/api/checks/incidents/updates/{id}", e6.Save),
+		api.At(api.DELETE, "/api/checks/incidents/{id}", e5.Remove),
+		api.At(api.PUT, "/api/checks/incidents/{id}", e5.Save),
+		api.At(api.POST, "/api/checks/run", e4.Run),
+		api.At(api.DELETE, "/api/checks/{id}", e4.Remove),
+		api.At(api.PUT, "/api/checks/{id}", e4.Update),
+		api.At(api.GET, "/api/cloud/accounts", e7.Accounts),
+		api.At(api.POST, "/api/cloud/accounts", e7.AddAccount),
+		api.At(api.PUT, "/api/cloud/accounts/s3", e8.SetS3),
+		api.At(api.DELETE, "/api/cloud/accounts/{id}", e8.Remove),
+		api.At(api.GET, "/api/cloud/providers", e7.Providers),
+		api.At(api.DELETE, "/api/cloud/storage", e9.Remove),
+		api.At(api.GET, "/api/cloud/storage", e9.Overview),
+		api.At(api.POST, "/api/cloud/storage", e9.Create),
+		api.At(api.POST, "/api/cloud/storage/keys", e9.Keys),
+		api.At(api.PUT, "/api/cloud/storage/label", e9.Label),
+		api.At(api.POST, "/api/cloud/storage/link", e9.Link),
+		api.At(api.GET, "/api/cloud/storage/objects", e9.Objects),
+		api.At(api.GET, "/api/cloud/storage/options", e9.Options),
+		api.At(api.POST, "/api/cloud/storage/regenerate", e9.Regenerate),
+		api.At(api.GET, "/api/cluster", e10.List),
+		api.At(api.POST, "/api/cluster", e10.Add),
+		api.At(api.PUT, "/api/cluster/actions", e10.Actions),
+		api.At(api.PUT, "/api/cluster/assign", e10.Assign),
+		api.At(api.POST, "/api/cluster/check", e10.CheckNow),
+		api.At(api.GET, "/api/cluster/cloud", e10.Cloud),
+		api.At(api.POST, "/api/cluster/duplicate", e10.Duplicate),
+		api.At(api.GET, "/api/cluster/env", e11.Read),
+		api.At(api.PUT, "/api/cluster/env", e11.Save),
+		api.At(api.POST, "/api/cluster/env/inject", e11.Inject),
+		api.At(api.POST, "/api/cluster/exec", e10.Exec),
+		api.At(api.GET, "/api/cluster/monitors", e12.List),
+		api.At(api.PUT, "/api/cluster/monitors", e12.Save),
+		api.At(api.DELETE, "/api/cluster/monitors/{id}", e12.Delete),
+		api.At(api.GET, "/api/cluster/provider", e13.Instance),
+		api.At(api.POST, "/api/cluster/provider/import", e13.Import),
+		api.At(api.PUT, "/api/cluster/provider/link", e13.Link),
+		api.At(api.POST, "/api/cluster/provider/power", e13.Power),
+		api.At(api.POST, "/api/cluster/provider/restore", e13.Restore),
+		api.At(api.DELETE, "/api/cluster/provider/snapshots", e13.DeleteSnapshot),
+		api.At(api.GET, "/api/cluster/provider/snapshots", e13.Snapshots),
+		api.At(api.PATCH, "/api/cluster/provider/snapshots", e13.UpdateSnapshot),
+		api.At(api.POST, "/api/cluster/provider/snapshots", e13.TakeSnapshot),
+		api.At(api.POST, "/api/cluster/run", e10.Run),
+		api.At(api.GET, "/api/cluster/runs", e10.Runs),
+		api.At(api.POST, "/api/cluster/ssh", e10.SSHCheck),
+		api.At(api.POST, "/api/cluster/stats", e10.SampleNow),
+		api.At(api.GET, "/api/cluster/topology", e10.Topology),
+		api.At(api.DELETE, "/api/cluster/{id}", e10.Remove),
+		api.At(api.GET, "/api/cluster/{id}", e10.Read),
+		api.At(api.PUT, "/api/cluster/{id}", e10.Update),
+		api.At(api.GET, "/api/config", e14.Read),
+		api.At(api.PUT, "/api/config", e14.Update),
+		api.At(api.POST, "/api/config/generate", e14.Generate),
+		api.At(api.POST, "/api/config/restart", e14.Restart),
+		api.At(api.POST, "/api/deploy", e15.Deploy),
+		api.At(api.POST, "/api/deploy/cancel", e15.Cancel),
+		api.At(api.GET, "/api/deploy/groups", e16.Groups),
+		api.At(api.POST, "/api/deploy/groups", e16.Save),
+		api.At(api.DELETE, "/api/deploy/groups/{id}", e16.Remove),
+		api.At(api.GET, "/api/deploy/prepare", e15.Preparing),
+		api.At(api.POST, "/api/deploy/prepare", e15.Prepare),
+		api.At(api.POST, "/api/deploy/resolve", e15.Resolve),
+		api.At(api.GET, "/api/deploy/runs", e17.Runs),
+		api.At(api.GET, "/api/deploy/runs/{id}", e17.Read),
+		api.At(api.GET, "/api/deploy/state", e15.State),
+		api.At(api.GET, "/api/deploy/templates", e18.Templates),
+		api.At(api.POST, "/api/deploy/templates", e18.Save),
+		api.At(api.DELETE, "/api/deploy/templates/{id}", e18.Remove),
+		api.At(api.GET, "/api/deploy/templates/{id}", e18.Read),
+		api.At(api.GET, "/api/events", e19.List),
+		api.At(api.GET, "/api/events/{id}", e19.ByID),
+		api.At(api.GET, "/api/facets", Facets),
+		api.At(api.GET, "/api/findings", Findings),
+		api.At(api.GET, "/api/info", e20.Instance),
+		api.At(api.GET, "/api/logs", e21.List),
+		api.At(api.POST, "/api/logs", e21.Write),
+		api.At(api.GET, "/api/members", e22.List),
+		api.At(api.POST, "/api/members", e22.Add),
+		api.At(api.DELETE, "/api/members/{email}", e22.Remove),
+		api.At(api.GET, "/api/metrics/series", e23.Series),
+		api.At(api.DELETE, "/api/registries", e24.Remove),
+		api.At(api.GET, "/api/registries", e24.Overview),
+		api.At(api.POST, "/api/registries", e24.Create),
+		api.At(api.GET, "/api/registries/options", e24.Options),
+		api.At(api.DELETE, "/api/registries/repos", e24.DeleteRepo),
+		api.At(api.GET, "/api/registries/repos", e24.Repos),
+		api.At(api.GET, "/api/registries/retention", e25.List),
+		api.At(api.PUT, "/api/registries/retention", e25.Save),
+		api.At(api.POST, "/api/registries/retention/preview", e25.Preview),
+		api.At(api.POST, "/api/registries/retention/run", e25.Run),
+		api.At(api.GET, "/api/registries/retention/sweeps", e25.Sweeps),
+		api.At(api.DELETE, "/api/registries/tags", e24.DeleteTag),
+		api.At(api.GET, "/api/registries/tags", e24.Tags),
+		api.At(api.GET, "/api/secrets", e26.List),
+		api.At(api.POST, "/api/secrets", e26.Save),
+		api.At(api.GET, "/api/secrets/compare", e26.CompareEnvs),
+		api.At(api.GET, "/api/secrets/envs", e27.List),
+		api.At(api.POST, "/api/secrets/envs", e27.Save),
+		api.At(api.DELETE, "/api/secrets/envs/{id}", e27.Delete),
+		api.At(api.GET, "/api/secrets/export", e26.ExportEnv),
+		api.At(api.POST, "/api/secrets/import", e26.Import),
+		api.At(api.GET, "/api/secrets/keys", e28.List),
+		api.At(api.POST, "/api/secrets/keys", e28.Create),
+		api.At(api.DELETE, "/api/secrets/keys/{id}", e28.Revoke),
+		api.At(api.GET, "/api/secrets/values", e29.List),
+		api.At(api.PUT, "/api/secrets/values", e29.Save),
+		api.At(api.DELETE, "/api/secrets/values/{id}", e29.Delete),
+		api.At(api.DELETE, "/api/secrets/{id}", e26.Delete),
+		api.At(api.GET, "/api/settings", e30.Read),
+		api.At(api.PUT, "/api/settings", e30.Update),
+		api.At(api.POST, "/api/settings/purge", e30.Purge),
+		api.At(api.GET, "/api/status", e31.Public),
+		api.At(api.GET, "/api/summary", Summary),
+		api.At(api.GET, "/api/traces/{id}", e32.ByID),
+		api.At(api.GET, "/api/update", e33.State),
+		api.At(api.POST, "/api/update", e33.Apply),
+		api.At(api.POST, "/api/update/check", e33.Check),
+		api.At(api.GET, "/api/views", e34.List),
+		api.At(api.POST, "/api/views", e34.Create),
+		api.At(api.GET, "/api/views/catalogue", e34.Catalogue),
+		api.At(api.GET, "/api/views/data", e34.Data),
+		api.At(api.POST, "/api/views/drill", e34.Drill),
+		api.At(api.PUT, "/api/views/order", e34.Order),
+		api.At(api.POST, "/api/views/preview", e34.Preview),
+		api.At(api.GET, "/api/views/recipes", e34.Recipes),
+		api.At(api.POST, "/api/views/samples", e34.Samples),
+		api.At(api.GET, "/api/views/values", e34.Values),
+		api.At(api.DELETE, "/api/views/{id}", e34.Remove),
+		api.At(api.PUT, "/api/views/{id}", e34.Update),
+		api.At(api.GET, "/api/webhooks", e35.List),
+		api.At(api.PUT, "/api/webhooks", e35.Save),
+		api.At(api.POST, "/api/webhooks/test", e35.Test),
+		api.At(api.DELETE, "/api/webhooks/{id}", e35.Delete),
+		api.At(api.GET, "/healthz", Health),
 	}
 }

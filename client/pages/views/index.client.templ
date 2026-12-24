@@ -2,7 +2,6 @@ package views
 
 import (
 	"github.com/hushkey-app/guard/client/lifecycle"
-	"github.com/hushkey-app/guard/client/ui"
 	"github.com/hushkey-app/guard/client/ui/components"
 )
 
@@ -17,16 +16,14 @@ templ Head() {
 // below, one per saved view. The reasoning is in client/ui/components.
 templ Page() {
 	<section data-views-page class="space-y-6">
-		@ui.PageHeading("Saved questions", "Views",
-			"A panel is a query you kept: filter the telemetry, group it, choose how it should be drawn. Everything guard has received is available to all of them.")
 		@components.Toolbar()
 		@components.GridEmpty()
 		@components.Grid()
+		@components.NewPanel()
 		@components.Builder()
 		@components.PanelTemplate()
-		@components.PanelBodies()
 		@components.FilterRow()
-		@components.SpanRow()
+		@components.ConfirmDialog()
 	</section>
 }
 

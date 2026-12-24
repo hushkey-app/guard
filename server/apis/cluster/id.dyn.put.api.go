@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/hushkey-app/guard/internal/telemetry/model"
+	"github.com/hushkey-app/guard/server/apis/fleet"
 	"github.com/hushkey-app/guard/server/apis/store"
 	"github.com/mirairoad/howl-go/core/api"
 )
@@ -86,8 +87,23 @@ var Update = api.Define(api.Spec[api.None, model.Node, model.Node]{
 			saved.SSHFingerprint = pin
 		}
 		// A cadence edited from every hour to every three seconds should not
-		// wait out the hour to take effect.
-		wake()
-		return saved, nil
+		// wait out the hour to take effect. A login or a pause that changed is
+		// somebody waiting for figures.
+		if pin != "" || saved.Enabled != current.Enabled {
+			wake(id)
+		} else {
+			wake()
+		}
+		// Asked to follow its name at the provider: take it now, out of what was
+		// last read, rather than leaving the old one up until the next read.
+		if saved.NameFollows != nil && *saved.NameFollows {
+			if err := fleet.Get().Apply(saved.ProviderAccountID); err != nil {
+				return model.Node{}, err
+			}
+			if saved, err = store.Get().Node(id); err != nil {
+				return model.Node{}, err
+			}
+		}
+		return fleet.Attach(saved), nil
 	},
 })

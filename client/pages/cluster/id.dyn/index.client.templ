@@ -16,7 +16,6 @@
 package machine
 
 import (
-	"github.com/axadrn/shadcn-templ/v2/components/button"
 	"github.com/hushkey-app/guard/client/lifecycle"
 	"github.com/hushkey-app/guard/client/ui/components"
 	"github.com/mirairoad/howl-go/core/router"
@@ -29,21 +28,6 @@ templ Head() {
 
 templ Page() {
 	<section data-machine={ router.Param(ctx, "id") } class="space-y-6">
-		<div class="flex flex-wrap items-end justify-between gap-3">
-			<div>
-				<p class="text-xs font-semibold uppercase tracking-[.22em] text-primary">Infrastructure</p>
-				<h1 data-machine-name class="mt-2 text-3xl font-semibold tracking-tight">Machine</h1>
-				<p data-machine-note class="mt-2 text-muted-foreground empty:hidden"></p>
-			</div>
-			<div class="flex flex-wrap items-center gap-2">
-				@button.Button(button.Props{Href: "/cluster", Variant: button.VariantOutline, Size: button.SizeSm}) {
-					← All machines
-				}
-				@button.Button(button.Props{Href: "/cluster", Variant: button.VariantGhost, Size: button.SizeSm}) {
-					Edit in settings
-				}
-			</div>
-		</div>
 		<!-- The machine's own card, drawn by cluster.js from the same template the
 		     list uses and opened on arrival: a page about one machine that starts
 		     folded shut is a page that makes you click to see what you came for. -->

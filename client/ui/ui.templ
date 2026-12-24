@@ -19,48 +19,58 @@ import (
 // router.Under, not ==, so /logs stays lit on /logs/42. The client applies the
 // same rule.
 //
-// The active row is marked with a rail on the left edge rather than a filled
-// block: at eight rows a filled pill is the loudest thing in the sidebar, and
-// the sidebar is not what you came to look at. The rail is drawn by a
-// pseudo-element so it does not take part in the flex row and cannot shift the
-// icon and label by a pixel when it appears.
+// The active row is a tint and a colour, never a heavier weight: a word that gets
+// wider when it is chosen moves the row under the pointer that chose it.
 templ NavLink(path, label string) {
 	<a
 		href={ templ.SafeURL(path) }
 		data-nav-link="true"
 		aria-current={ Current(router.Under(ctx, path)) }
-		class="group relative flex items-center gap-3 rounded-lg py-2 pl-3 pr-2.5 text-sm font-medium transition-colors
-			text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground
-			before:absolute before:left-0 before:top-1/2 before:h-0 before:w-[3px] before:-translate-y-1/2 before:rounded-r-full
-			before:bg-primary before:transition-all before:duration-150
-			aria-[current=page]:bg-sidebar-accent/70 aria-[current=page]:text-foreground
-			aria-[current=page]:before:h-5"
+		class="flex h-9 shrink-0 items-center gap-2 rounded-lg px-2 text-base leading-6 text-muted-foreground transition-colors
+			hover:bg-sidebar-accent hover:text-foreground
+			aria-[current=page]:bg-nav-current aria-[current=page]:text-nav-current-foreground"
 	>
-		@Icon(NavIcon(path), "size-[1.05rem] shrink-0 opacity-70 transition-opacity group-hover:opacity-100 group-aria-[current=page]:opacity-100 group-aria-[current=page]:text-primary")
+		@Icon(NavIcon(path), "size-5 shrink-0")
 		<span class="truncate">{ label }</span>
 	</a>
 }
 
-// PageHeading is the eyebrow/title/lede block every route opens with.
-templ PageHeading(eyebrow, title, lede string) {
-	<div>
-		<p class="text-xs font-semibold uppercase tracking-[.22em] text-primary">{ eyebrow }</p>
-		<h1 class="mt-2 text-3xl font-semibold tracking-tight">{ title }</h1>
-		<p class="mt-2 max-w-3xl text-muted-foreground">{ lede }</p>
-	</div>
+// Avatar is a person: the picture their provider gave, laid over their initials.
+// Over rather than instead, so a picture that will not load leaves somebody's
+// initials and not a hole.
+//
+// no-referrer because the picture is on Google's server, and which dashboard is
+// being looked at is none of its business.
+templ Avatar(initials, picture, class string) {
+	<span data-avatar aria-hidden="true" class={ "relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-accent font-semibold text-foreground", class }>
+		<span data-avatar-initials>{ initials }</span>
+		if picture != "" {
+			<img src={ picture } alt="" referrerpolicy="no-referrer" decoding="sync" class="absolute inset-0 size-full object-cover"/>
+		}
+	</span>
 }
 
-// SignalHeading keeps the four telemetry workspaces compact: their active
-// navigation item already names the signal, so the useful heading is the mode.
-templ SignalHeading(title string) {
-	<h1 class="text-base font-semibold tracking-tight text-primary">{ title }</h1>
+// Section is a titled run of a page: the heading, an optional sentence, and
+// whatever acts on the whole of it at the right.
+templ Section(title, note string) {
+	<div class="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+		<div class="min-w-0">
+			<h2 class="text-base leading-6 font-semibold">{ title }</h2>
+			if note != "" {
+				<p class="text-sm text-muted-foreground">{ note }</p>
+			}
+		</div>
+		<div class="flex shrink-0 items-center gap-2 empty:hidden">
+			{ children... }
+		</div>
+	</div>
 }
 
 templ Stat(label, key, value, note string) {
 	@card.Card(card.Props{Size: card.SizeSm}) {
 		@card.Content() {
-			<p class="text-xs font-semibold uppercase tracking-[.16em] text-muted-foreground">{ label }</p>
-			<p class="mt-2 text-3xl font-semibold tabular-nums" data-stat={ key }>{ value }</p>
+			<p class="text-sm font-medium text-muted-foreground">{ label }</p>
+			<p class="mt-1 text-[1.75rem] leading-9 font-semibold tabular-nums" data-stat={ key }>{ value }</p>
 			<p class="mt-2 text-xs text-muted-foreground">{ note }</p>
 		}
 	}
@@ -69,9 +79,6 @@ templ Stat(label, key, value, note string) {
 templ Empty(message string) {
 	@empty.Empty(empty.Props{Class: "min-h-40 border border-dashed border-border"}) {
 		@empty.Header() {
-			@empty.Media(empty.MediaProps{Variant: empty.MediaVariantIcon}) {
-				◇
-			}
 			@empty.Description() {
 				{ message }
 			}
@@ -85,9 +92,7 @@ templ Empty(message string) {
 // cn-native-select.
 templ FilterBar(signal string) {
 	<div data-filter-signal={ signal } data-signal-toolbar>
-		@card.Card(card.Props{Size: card.SizeSm}) {
-			@card.Content() {
-				<div class="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
+				<div class="grid grid-cols-2 gap-3 md:grid-cols-6">
 					@Select("range", "Time range", "") {
 						<option value="15m">Last 15 minutes</option>
 						<option value="1h" selected>Last hour</option>
@@ -107,15 +112,15 @@ templ FilterBar(signal string) {
 					}
 					if signal != "metrics" {
 						@Field(searchSpan(signal), signal+"-query", "Search") {
-						@input.Input(input.Props{
-							ID:          signal + "-query",
-							Type:        "search",
-							Placeholder: "name, message, trace ID, attribute…",
-							Attributes:  templ.Attributes{"data-filter": "query"},
+							@input.Input(input.Props{
+								ID:          signal + "-query",
+								Type:        "search",
+								Placeholder: "name, message, trace ID, attribute…",
+								Attributes:  templ.Attributes{"data-filter": "query"},
 							})
 						}
 					}
-					</div>
+				</div>
 				<!-- A filter that arrived on a link rather than being typed:
 				     /traces?rum_path=/pricing is the walk from a row on
 				     /analytics into the spans of the sessions that saw that
@@ -141,8 +146,6 @@ templ FilterBar(signal string) {
 						}
 					</div>
 				</div>
-			}
-		}
 	</div>
 }
 
@@ -151,7 +154,7 @@ templ FilterBar(signal string) {
 // through .value, so the platform control is both simpler and correct here.
 templ Select(name, label, class string) {
 	<label class={ "flex flex-col gap-1.5", class }>
-		<span class="text-xs font-medium text-muted-foreground">{ label }</span>
+		<span class="text-[.8125rem] leading-[1.125rem] font-semibold">{ label }</span>
 		<span class="relative flex items-center">
 			<select
 				data-filter={ name }
@@ -167,7 +170,7 @@ templ Select(name, label, class string) {
 // Field labels a control that is not one of shadcn's own form components.
 templ Field(class, id, label string) {
 	<div class={ "flex flex-col gap-1.5", class }>
-		<label for={ id } class="text-xs font-medium text-muted-foreground">{ label }</label>
+		<label for={ id } class="text-[.8125rem] leading-[1.125rem] font-semibold">{ label }</label>
 		{ children... }
 	</div>
 }
@@ -185,7 +188,7 @@ templ Pagination(signal string) {
 					"aria-label":       "Previous " + signal + " page",
 				},
 			}) {
-				← Previous
+				Previous
 			}
 			<span data-page-number class="min-w-0 text-center text-xs font-medium text-muted-foreground">Page 1</span>
 			@button.Button(button.Props{
@@ -197,7 +200,7 @@ templ Pagination(signal string) {
 					"aria-label":       "Next " + signal + " page",
 				},
 			}) {
-				Next →
+				Next
 			}
 		</div>
 	</div>
@@ -209,7 +212,7 @@ templ TableHead(columns []string) {
 	@table.Header() {
 		@table.Row() {
 			for _, column := range columns {
-				@table.Head(table.HeadProps{Class: "text-xs font-medium uppercase tracking-wider text-muted-foreground"}) {
+				@table.Head() {
 					{ column }
 				}
 			}
@@ -238,7 +241,7 @@ templ Chevron() {
 // which is why the card then says "asked for" rather than pretending to be
 // finished.
 templ UpdateCard() {
-	<div data-update-card hidden class="rounded-xl border border-primary/40 bg-primary/5 p-3 text-xs leading-5">
+	<div data-update-card hidden class="mb-2 rounded-lg bg-nav-current px-3 py-2.5 text-sm">
 		<div class="flex items-baseline justify-between gap-2">
 			<span class="font-semibold text-foreground">Update available</span>
 			<a data-update-link href="#" target="_blank" rel="noreferrer noopener" class="font-mono tabular-nums text-primary hover:underline"></a>
@@ -249,29 +252,14 @@ templ UpdateCard() {
 		<div data-update-actions hidden class="mt-2 flex items-center gap-2">
 			@button.Button(button.Props{
 				Size:       button.SizeSm,
-				Class:      "h-7 px-2 text-xs",
+				Class:      "h-8 px-3",
 				Attributes: templ.Attributes{"data-update-apply": true},
 			}) {
 				Update
 			}
-			<span data-update-status class="text-[.65rem] text-muted-foreground empty:hidden"></span>
+			<span data-update-status class="text-xs text-muted-foreground empty:hidden"></span>
 		</div>
 	</div>
-}
-
-templ IconSettings() {
-	<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-		<path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"></path>
-		<path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.86 2.86-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21H9.55v-.09A1.7 1.7 0 0 0 8.5 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.86-2.86.06-.06A1.7 1.7 0 0 0 4.1 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H2.3V9.55h.09A1.7 1.7 0 0 0 4.1 8.5a1.7 1.7 0 0 0-.34-1.88l-.06-.06L6.56 3.7l.06.06A1.7 1.7 0 0 0 8.5 4.1a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V2.3h4.05v.09A1.7 1.7 0 0 0 15 4.1a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.86 2.86-.06.06A1.7 1.7 0 0 0 19.4 8.5a1.7 1.7 0 0 0 .6 1 1.7 1.7 0 0 0 1.1.4h.09v4.05h-.09A1.7 1.7 0 0 0 19.4 15Z"></path>
-	</svg>
-}
-
-templ IconSignOut() {
-	<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-		<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-		<path d="m16 17 5-5-5-5"></path>
-		<path d="M21 12H9"></path>
-	</svg>
 }
 
 func filterLevelLabel(signal string) string {
@@ -284,7 +272,7 @@ func filterLevelLabel(signal string) string {
 // Signal searches fill the remaining half of the six-column filter bar.
 // Metrics has no search field: its received instruments live in the library.
 func searchSpan(signal string) string {
-	return "xl:col-span-3"
+	return "md:col-span-3"
 }
 
 // current renders aria-current as the ARIA spec spells it: "page" for the one

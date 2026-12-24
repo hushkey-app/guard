@@ -3,125 +3,8 @@ package components
 import (
 	"github.com/axadrn/shadcn-templ/v2/components/button"
 	"github.com/axadrn/shadcn-templ/v2/components/card"
-	"github.com/axadrn/shadcn-templ/v2/components/field"
-	"github.com/axadrn/shadcn-templ/v2/components/input"
 	"github.com/hushkey-app/guard/client/ui"
 )
-
-// ClusterForm declares a machine. Service URLs and their public visibility live
-// on /checks; this form is only the infrastructure identity and optional login.
-//
-// The way in — an SSH login, and the commands to run with it — is set on the
-// machine's own row afterwards. It is not what you are thinking about while
-// typing a name and a URL, and a form that asks for a root password before it
-// has ever reached the box is a form people abandon.
-// ClusterForm is two steps driven by two radios and sibling selectors — no
-// JavaScript, and nothing for guard.js to know about: every [data-node] input
-// is in the DOM on both steps, so the submit handler reads the same form it
-// always did. The required fields are on step one, which is why hiding step two
-// cannot leave the browser trying to focus an invalid field it is not showing.
-templ ClusterForm() {
-	@card.Card() {
-		@card.Content(card.ContentProps{Class: "pt-6"}) {
-			<form data-cluster-form class="space-y-5">
-				<input id="machine-step-1" type="radio" name="machine-step" checked class="peer/one sr-only"/>
-				<input id="machine-step-2" type="radio" name="machine-step" class="peer/two sr-only"/>
-				<!-- The steps name themselves. Two of seven fields are optional
-				     and they are all on step two, so the split is the sentence:
-				     this is what guard needs to watch it, that is what it needs
-				     to log in. -->
-				<div class="flex items-center gap-2 text-xs">
-					<label for="machine-step-1" class="cursor-pointer rounded-md px-2 py-1 font-medium text-muted-foreground transition-colors hover:text-foreground peer-checked/one:bg-sidebar-accent peer-checked/one:text-foreground">1 · Machine</label>
-					@ui.Icon("chevron", "size-3 -rotate-90 opacity-40")
-					<label for="machine-step-2" class="cursor-pointer rounded-md px-2 py-1 font-medium text-muted-foreground transition-colors hover:text-foreground peer-checked/two:bg-sidebar-accent peer-checked/two:text-foreground">2 · How to log in <span class="opacity-60">(optional)</span></label>
-				</div>
-				<div class="hidden peer-checked/one:block">
-					<p class="mb-4 text-sm text-muted-foreground">Name the infrastructure and where it belongs. Add service health separately under Checks.</p>
-					<div class="grid gap-4 sm:grid-cols-2">
-					@field.Field() {
-						@field.Label(field.LabelProps{For: "node-name"}) {
-							Name
-						}
-						@input.Input(input.Props{
-							ID:          "node-name",
-							Placeholder: "VPS-1",
-							Required:    true,
-							Attributes:  templ.Attributes{"data-node": "name", "maxlength": "80", "autocomplete": "off"},
-						})
-					}
-					@field.Field() {
-						@field.Label(field.LabelProps{For: "node-group"}) {
-							Group
-						}
-						@input.Input(input.Props{
-							ID:          "node-group",
-							Placeholder: "VPC-1 (optional)",
-							Attributes:  templ.Attributes{"data-node": "group", "maxlength": "60", "autocomplete": "off", "list": "cluster-groups"},
-						})
-					}
-					</div>
-					<div class="mt-4 flex justify-end">
-						<label for="machine-step-2" class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-input px-3 py-2 text-sm font-medium transition-colors hover:bg-sidebar-accent">
-							Next
-							@ui.Icon("chevron", "size-3.5 -rotate-90 opacity-70")
-						</label>
-					</div>
-				</div>
-				<!-- Optional, and last: a machine watched through a load balancer
-				     is never logged in to. Kept in the form rather than behind
-				     the row, because a login that has to be found before it can
-				     be typed is a login nobody types. -->
-				<div class="hidden peer-checked/two:block">
-					<p class="mb-4 text-sm text-muted-foreground">Leave these empty when Guard should inventory the machine without logging in.</p>
-					<div class="grid gap-4 sm:grid-cols-2">
-					@field.Field() {
-						@field.Label(field.LabelProps{For: "node-ssh"}) {
-							SSH address
-						}
-						@input.Input(input.Props{
-							ID:          "node-ssh",
-							Placeholder: "root@10.10.10.10 — optional",
-							Class:       "font-mono",
-							Attributes:  templ.Attributes{"data-node": "ssh", "spellcheck": "false", "autocomplete": "off"},
-						})
-					}
-					@field.Field() {
-						@field.Label(field.LabelProps{For: "node-password"}) {
-							SSH password
-						}
-						@input.Input(input.Props{
-							ID:          "node-password",
-							Type:        "password",
-							Placeholder: "••••••••",
-							Class:       "font-mono tracking-widest",
-							Attributes:  templ.Attributes{"data-node": "password", "autocomplete": "new-password"},
-						})
-					}
-					</div>
-					<div class="mt-4 flex justify-start">
-						<label for="machine-step-1" class="inline-flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-sm text-muted-foreground transition-colors hover:text-foreground">
-							@ui.Icon("chevron", "size-3.5 rotate-90 opacity-70")
-							Back
-						</label>
-					</div>
-				</div>
-				<!-- The submit is outside both steps: adding a machine is legal
-				     from step one, because everything step two asks for is
-				     optional and a form that hides its own submit button behind
-				     a step is a form people think is unfinished. -->
-				<div class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-					<p class="max-w-md text-xs text-muted-foreground">
-						Service health is configured on <a href="/checks" class="text-primary hover:underline">Checks</a>. A login, if you give one, has to connect before the machine is added.
-					</p>
-					@button.Button(button.Props{Type: button.TypeSubmit, Class: "ml-auto"}) {
-						Add machine
-					}
-				</div>
-				<p data-cluster-status class="text-sm text-muted-foreground empty:hidden"></p>
-			</form>
-		}
-	}
-}
 
 // ClusterList is the table of watched machines. Its rows are cloned from the
 // template below — the same reason the panels are: the browser fetches the
@@ -132,10 +15,6 @@ templ ClusterList() {
 		     top of the page, and cluster.js writes every element matching those
 		     attributes — two of each would be two counts saying the same thing
 		     and two buttons doing the same work. -->
-		<div class="border-b border-border p-5">
-			<h2 class="font-medium">Watched machines</h2>
-			<p class="mt-0.5 text-xs text-muted-foreground">Edit an address, rotate a login, or lock a machine's commands.</p>
-		</div>
 		<div data-cluster-rows class="divide-y divide-border"></div>
 		<div data-cluster-empty class="p-8">
 			@ui.Empty("No machines yet. Add one and link its cloud instance to read power status.")
@@ -181,6 +60,15 @@ templ ClusterRow() {
 					@button.Button(button.Props{
 						Variant:    button.VariantGhost,
 						Size:       button.SizeIconSm,
+						Class:      "group/pause text-muted-foreground",
+						Attributes: templ.Attributes{"data-node-pause": true},
+					}) {
+						@ui.Icon("pause", "size-4 group-data-paused/pause:hidden")
+						@ui.Icon("play", "hidden size-4 group-data-paused/pause:block")
+					}
+					@button.Button(button.Props{
+						Variant:    button.VariantGhost,
+						Size:       button.SizeIconSm,
 						Class:      "text-muted-foreground",
 						Attributes: templ.Attributes{"data-node-duplicate": true, "aria-label": "Duplicate this machine", "title": "Copy the address, the cadence and the commands onto a new machine"},
 					}) {
@@ -211,21 +99,37 @@ templ ClusterRow() {
 templ clusterDetail() {
 	<div data-node-detail hidden class="space-y-5 border-t border-border bg-muted/30 p-4">
 		<section class="space-y-3">
-			<h3 class="text-xs font-semibold uppercase tracking-[.18em] text-muted-foreground">Placement</h3>
-			<div class="grid gap-3">
-				<!-- Where the machine *is*, which the cluster page lays itself
-				     out by. Free text: guard cannot know whether the boundary
-				     somebody cares about is a VPC, a region or a floor. -->
-				<label class="grid gap-1.5 text-xs text-muted-foreground sm:col-span-2">
+			<h3 class="text-sm font-semibold">Name and group</h3>
+			<div class="grid items-start gap-3 sm:grid-cols-2">
+				<!-- A machine that is an instance somewhere is called what it is
+				     called there, until somebody says otherwise here. The box is
+				     read-only meanwhile: what was typed over a followed name
+				     would last until the next read of the account. -->
+				<div class="grid gap-1.5 text-xs text-muted-foreground">
+					<label class="grid gap-1.5">
+						Name
+						<input data-node-field="name" maxlength="80" autocomplete="off" spellcheck="false" class="cn-input h-9 text-xs read-only:text-muted-foreground"/>
+					</label>
+					<label data-name-follow-wrap hidden class="flex cursor-pointer items-center gap-2 text-foreground">
+						<input type="checkbox" data-name-follow class="size-4 shrink-0 accent-primary"/>
+						<span>Same as at <span data-name-provider></span></span>
+					</label>
+					<p data-name-note class="empty:hidden"></p>
+				</div>
+				<!-- What the cluster page lists a machine under when it is on no
+				     private network. Free text: guard cannot know whether the
+				     boundary somebody cares about is a customer or a floor. -->
+				<label class="grid gap-1.5 text-xs text-muted-foreground">
 					Group
-					<input data-node-field="group" list="cluster-groups" maxlength="60" autocomplete="off" placeholder="VPC-1 — empty means Ungrouped" class="cn-input h-9 text-xs"/>
+					<input data-node-field="group" list="cluster-groups" maxlength="60" autocomplete="off" placeholder="Optional" class="cn-input h-9 text-xs"/>
+					<span>A machine on a private network is listed under it without one.</span>
 				</label>
 			</div>
 			<datalist id="cluster-groups"></datalist>
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<p class="max-w-lg text-xs text-muted-foreground">Service URLs and public status visibility are managed independently under <a href="/checks" class="text-primary hover:underline">Checks</a>.</p>
 				@button.Button(button.Props{Size: button.SizeSm, Class: "ml-auto", Attributes: templ.Attributes{"data-node-save": true}}) {
-					Save placement
+					Save name and group
 				}
 			</div>
 		</section>
@@ -234,7 +138,7 @@ templ clusterDetail() {
 		     to be missed entirely. Stored encrypted, shown as dots, and never
 		     sent back to the browser — the page is told a password exists. -->
 		<section class="space-y-3 border-t border-border pt-4">
-			<h3 class="text-xs font-semibold uppercase tracking-[.18em] text-muted-foreground">SSH</h3>
+			<h3 class="text-sm font-semibold">SSH</h3>
 			<div class="grid gap-3 sm:grid-cols-2">
 				<label class="grid gap-1.5 text-xs text-muted-foreground">
 					Address
@@ -272,7 +176,7 @@ templ clusterDetail() {
 				<span class="opacity-70">0 turns it off; it needs a stored login.</span>
 			</label>
 			<div class="flex flex-wrap items-center justify-between gap-3">
-				<p data-node-fingerprint class="truncate font-mono text-[.65rem] text-muted-foreground empty:hidden"></p>
+				<p data-node-fingerprint class="truncate font-mono text-xs text-muted-foreground empty:hidden"></p>
 				<div class="ml-auto flex flex-wrap items-center gap-2">
 					@button.Button(button.Props{
 						Variant:    button.VariantGhost,
@@ -305,7 +209,7 @@ templ clusterDetail() {
 		     is — so the label and the colour are both somebody's choice, and
 		     the palette is fixed so that a wall of cards stays legible. -->
 		<section class="space-y-3 border-t border-border pt-4">
-			<h3 class="text-xs font-semibold uppercase tracking-[.18em] text-muted-foreground">Tags</h3>
+			<h3 class="text-sm font-semibold">Tags</h3>
 			<div data-tag-chips class="flex flex-wrap items-center gap-1.5 empty:hidden"></div>
 			<div class="flex flex-wrap items-end gap-2">
 				<label class="grid min-w-0 flex-1 gap-1.5 text-xs text-muted-foreground">
@@ -338,7 +242,7 @@ templ clusterDetail() {
 		     page is where they are declared. -->
 		<section data-node-cloud class="space-y-3 border-t border-border pt-4">
 			<div class="flex items-center justify-between gap-3">
-				<h3 class="text-xs font-semibold uppercase tracking-[.18em] text-muted-foreground">Cloud</h3>
+				<h3 class="text-sm font-semibold">Cloud</h3>
 				<span data-cloud-linked hidden class="cn-badge cn-badge-variant-secondary inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap">linked</span>
 			</div>
 			<div class="grid gap-3 sm:grid-cols-2">
@@ -353,8 +257,8 @@ templ clusterDetail() {
 			</div>
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<p data-cloud-note class="max-w-lg text-xs text-muted-foreground">
-					Linking makes the provider's power status authoritative for this machine and adds
-					cost, transfer and snapshots. The instance is checked before the link is stored.
+					A linked machine takes its name, its addresses, its networks and its power state from
+					the provider, and can be switched and snapshotted from here.
 				</p>
 				<div class="ml-auto flex items-center gap-2">
 					@button.Button(button.Props{
@@ -377,8 +281,8 @@ templ clusterDetail() {
 		     nothing on the machine, injecting is what reaches into it. -->
 		<section class="space-y-3 border-t border-border pt-4">
 			<div class="flex flex-wrap items-center justify-between gap-3">
-				<h3 class="text-xs font-semibold uppercase tracking-[.18em] text-muted-foreground">Environment</h3>
-				<span data-env-state class="text-[.65rem] text-muted-foreground empty:hidden"></span>
+				<h3 class="text-sm font-semibold">Environment</h3>
+				<span data-env-state class="text-xs text-muted-foreground empty:hidden"></span>
 			</div>
 			<textarea
 				data-env-text
@@ -388,7 +292,7 @@ templ clusterDetail() {
 				placeholder="DATABASE_URL=postgres://user:pass@10.0.0.5:5432/app&#10;OTEL_EXPORTER_OTLP_ENDPOINT=http://10.0.0.2:4318&#10;# comments and quoted values are fine"
 				class="cn-input min-h-[10rem] w-full font-mono text-xs leading-relaxed"
 			></textarea>
-			<p data-env-skipped class="text-[.65rem] text-warning empty:hidden"></p>
+			<p data-env-skipped class="text-xs text-warning empty:hidden"></p>
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<p class="max-w-lg text-xs text-muted-foreground">
 					Injecting writes <code class="font-mono">/etc/environment</code> and
@@ -415,7 +319,7 @@ templ clusterDetail() {
 		     next to the machine you type it at. -->
 		<section class="space-y-3 border-t border-border pt-4">
 			<div class="flex items-center justify-between gap-3">
-				<h3 class="text-xs font-semibold uppercase tracking-[.18em] text-muted-foreground">Actions</h3>
+				<h3 class="text-sm font-semibold">Actions</h3>
 				@button.Button(button.Props{
 					Variant:    button.VariantOutline,
 					Size:       button.SizeSm,
@@ -435,7 +339,7 @@ templ clusterDetail() {
 				}
 			</div>
 			<div data-node-output hidden class="space-y-1">
-				<p data-node-output-head class="font-mono text-[.65rem] text-muted-foreground"></p>
+				<p data-node-output-head class="font-mono text-xs text-muted-foreground"></p>
 				<pre data-node-output-body class="max-h-72 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap"></pre>
 			</div>
 		</section>
@@ -451,7 +355,7 @@ templ clusterActionRow() {
 			<input data-action-field="name" maxlength="60" placeholder="Reboot" class="cn-input h-8 text-xs"/>
 			<input data-action-field="command" spellcheck="false" placeholder="sudo reboot" class="cn-input h-8 font-mono text-xs"/>
 			<div class="flex items-center gap-1">
-				<span data-action-last class="mr-1 text-[.65rem] text-muted-foreground empty:hidden"></span>
+				<span data-action-last class="mr-1 text-xs text-muted-foreground empty:hidden"></span>
 				@button.Button(button.Props{
 					Variant:    button.VariantOutline,
 					Size:       button.SizeSm,
@@ -481,7 +385,7 @@ templ clusterActionRow() {
 					title="A cron expression in UTC, or @every 6h. Empty means this only runs when somebody presses it."
 					class="cn-input h-8 w-56 font-mono text-xs"
 				/>
-				<label class="flex items-center gap-1 text-[.65rem] text-muted-foreground">
+				<label class="flex items-center gap-1 text-xs text-muted-foreground">
 					alert if no success in
 					<input
 						data-action-field="stale"
@@ -494,7 +398,7 @@ templ clusterActionRow() {
 					/>
 					min
 				</label>
-				<span data-action-next class="text-[.65rem] text-muted-foreground empty:hidden"></span>
+				<span data-action-next class="text-xs text-muted-foreground empty:hidden"></span>
 			</div>
 		</div>
 	</template>
@@ -512,24 +416,22 @@ templ clusterActionRow() {
 // that says "yes" is a dialog people click without reading; having to type the
 // machine's name is the difference between agreeing and noticing.
 templ ConfirmDialog() {
-	<!-- Centred by a rule in app.css, not by a utility: the stylesheet's base
-	     margin for block elements outranks m-auto, and a modal in the top-left
-	     corner is what that costs. -->
-	<dialog data-confirm class="w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-black/60">
-		<form method="dialog" class="space-y-4 p-6">
-			<div class="space-y-1.5">
-				<h2 data-confirm-title class="text-lg font-semibold tracking-tight"></h2>
+	<dialog data-sheet="confirm" data-confirm data-short aria-labelledby="confirm-title">
+		<form method="dialog">
+			<header class="shrink-0 px-4 pt-5 pb-4 sm:px-6 sm:pt-6">
+				<h2 data-confirm-title id="confirm-title" class="text-[1.375rem] leading-7 font-bold tracking-tight wrap-anywhere"></h2>
+			</header>
+			@SheetBody("space-y-5") {
 				<p data-confirm-body class="text-sm text-muted-foreground"></p>
-			</div>
-			<pre data-confirm-detail class="max-h-40 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-xs whitespace-pre-wrap empty:hidden"></pre>
-			<label data-confirm-typed hidden class="grid gap-1.5 text-xs text-muted-foreground">
-				<span>Type <b data-confirm-phrase class="font-mono text-foreground"></b> to confirm</span>
-				<input data-confirm-input autocomplete="off" spellcheck="false" class="cn-input h-9 font-mono text-sm"/>
-			</label>
-			<div class="flex flex-wrap items-center justify-end gap-2">
+				<pre data-confirm-detail class="max-h-64 overflow-auto rounded-lg border border-border bg-raised p-3 font-mono text-xs whitespace-pre-wrap empty:hidden"></pre>
+				<label data-confirm-typed hidden class="flex flex-col gap-1.5 text-sm">
+					<span>Type <b data-confirm-phrase class="font-mono font-semibold"></b> to confirm</span>
+					<input data-confirm-input autocomplete="off" spellcheck="false" class="cn-input w-full font-mono"/>
+				</label>
+			}
+			@SheetFoot() {
 				@button.Button(button.Props{
-					Variant:    button.VariantOutline,
-					Size:       button.SizeSm,
+					Variant:    button.VariantGhost,
 					Type:       button.TypeSubmit,
 					Attributes: templ.Attributes{"data-confirm-cancel": true, "value": "cancel"},
 				}) {
@@ -537,15 +439,15 @@ templ ConfirmDialog() {
 				}
 				@button.Button(button.Props{
 					Variant:    button.VariantDestructive,
-					Size:       button.SizeSm,
 					Type:       button.TypeSubmit,
 					Attributes: templ.Attributes{"data-confirm-ok": true, "value": "ok"},
 				}) {
 					Confirm
 				}
-			</div>
+			}
 		</form>
 	</dialog>
+	@AskSheet()
 }
 
 // Topology is the overview's answer to "what runs where": each machine with
@@ -562,7 +464,7 @@ templ Topology() {
 			}
 			@card.Action() {
 				@button.Button(button.Props{Href: "/cluster", Variant: button.VariantGhost, Size: button.SizeSm}) {
-					Manage →
+					Manage
 				}
 			}
 		}
@@ -584,7 +486,7 @@ templ TopologyGroup() {
 				<img data-node-icon hidden alt="" width="16" height="16" class="size-4 shrink-0 rounded-sm"/>
 				<p data-node-name class="font-medium"></p>
 				<span data-node-badge class="cn-badge inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap"></span>
-				<span data-node-hosts class="truncate font-mono text-[.65rem] text-muted-foreground"></span>
+				<span data-node-hosts class="truncate font-mono text-xs text-muted-foreground"></span>
 				<span data-node-count class="ml-auto shrink-0 text-xs text-muted-foreground"></span>
 			</div>
 			<div data-group-instances class="divide-y divide-border"></div>
@@ -600,9 +502,9 @@ templ TopologyInstance() {
 			<span class="signal-dot"></span>
 			<div class="min-w-0 flex-1">
 				<p data-instance-service class="truncate text-sm font-medium"></p>
-				<p data-instance-id class="truncate font-mono text-[.65rem] text-muted-foreground"></p>
+				<p data-instance-id class="truncate font-mono text-xs text-muted-foreground"></p>
 			</div>
-			<span data-instance-counts class="shrink-0 text-[.65rem] text-muted-foreground"></span>
+			<span data-instance-counts class="shrink-0 text-xs text-muted-foreground"></span>
 			<span data-instance-seen class="shrink-0 text-xs text-muted-foreground"></span>
 			<!-- Where it runs, when the telemetry cannot say. A browser runs on
 			     nobody's machine, and a service behind a balancer reports the
@@ -612,7 +514,7 @@ templ TopologyInstance() {
 				<select data-instance-node class="cn-native-select h-7 min-w-36 py-0 text-xs text-foreground [&_option]:bg-popover [&_option]:text-popover-foreground" aria-label="Which machine this runs on"></select>
 				@chevronSmall()
 			</span>
-			<span data-instance-placement class="w-16 shrink-0 text-[.6rem] uppercase tracking-wider text-muted-foreground"></span>
+			<span data-instance-placement class="w-16 shrink-0 text-xs text-muted-foreground"></span>
 		</div>
 	</template>
 }
@@ -651,17 +553,26 @@ templ chevronSmall() {
 // 3am should not also be a page where a button can be redefined.
 templ ClusterOps() {
 	<div class="space-y-6">
-		<div class="flex flex-wrap items-center gap-3">
+		<div class="flex min-h-8 flex-wrap items-center justify-between gap-3">
 			<p data-cluster-summary class="text-sm text-muted-foreground">Loading…</p>
+			<!-- Only while both would say something: see settleLayout. -->
+			<div data-cluster-by hidden role="group" aria-label="List machines by" class="inline-flex shrink-0 gap-0.5 rounded-lg border border-border p-0.5">
+				@layoutChoice("network", "Network")
+				@layoutChoice("group", "Group")
+			</div>
 		</div>
-		<!-- A column of groups, each with its own grid inside: the layout is by
-		     group because that is how a fleet is held in somebody's head. -->
+		<!-- A column of networks and groups, each with its own list inside,
+		     because that is how a fleet is held in somebody's head. -->
 		<div data-cluster-cards class="space-y-8"></div>
 		<datalist id="cluster-groups"></datalist>
 		<div data-cluster-cards-empty hidden>
-			@ui.Empty("No machines yet. Add one and link its cloud instance to read power status here.")
+			@ui.Empty("No machines yet. Open Networks to watch the ones in a cloud account, or add one by its address.")
 		</div>
 	</div>
+}
+
+templ layoutChoice(by, label string) {
+	<button type="button" data-by={ by } aria-pressed="false" class="cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-nav-current aria-pressed:text-nav-current-foreground">{ label }</button>
 }
 
 // ClusterOpsCard is the card ClusterOps clones per machine. Power status comes
@@ -689,32 +600,47 @@ templ ClusterOpsCard() {
 					<div class="flex min-w-0 items-center gap-2">
 						<p data-node-name class="truncate font-medium"></p>
 						<span data-node-badge class="cn-badge inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap"></span>
+						<span data-node-paused hidden class="cn-badge cn-badge-variant-secondary inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap">paused</span>
 						<span data-node-lock-badge hidden class="cn-badge cn-badge-variant-secondary inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap"></span>
 						<div data-node-tags class="flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden"></div>
 					</div>
+					<!-- Where it is, on a line of its own until there is room for
+					     the columns. -->
+					<div data-node-where class="flex min-w-0 flex-wrap items-baseline gap-x-3 text-xs text-muted-foreground empty:hidden xl:hidden"></div>
 				</div>
+				@headWhere("public", "Public")
+				@headWhere("private", "Private")
+				@headWhere("firewall", "Firewall")
 				<!-- Host figures line up down the list so a hot machine is visible
 				     without opening every row. -->
 				@headStat("cpu", "CPU")
 				@headStat("mem", "Mem")
 				@headStat("disk", "Disk")
 			</div>
-			<div data-card-body hidden class="space-y-4 border-t border-border bg-background/40 px-4 py-4">
+			<div data-card-body hidden class="space-y-4 border-t border-border px-4 py-4">
+				<!-- A copy arrives like this, and it looks exactly like a machine
+				     whose readings are late. -->
+				<div data-node-paused hidden class="flex flex-wrap items-center gap-3 rounded-lg bg-raised px-4 py-3">
+					<p class="min-w-0 flex-1 text-sm text-muted-foreground"><span class="font-semibold text-foreground">Paused.</span> Guard reads nothing from this machine and runs none of its schedules.</p>
+					@button.Button(button.Props{Type: button.TypeButton, Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{"data-node-pause": true}}) {
+						Resume
+					}
+				</div>
 				<!-- The machine's own numbers, with their bars. The head carries
 				     the same figures as text; here they are drawn, because a bar
 				     answers "how close to full" faster than a percentage does. -->
 				<div data-host hidden class="space-y-3">
 					<div class="flex items-center justify-between gap-3">
-						<p class="text-[.68rem] font-semibold uppercase tracking-[.18em] text-muted-foreground">Machine</p>
+						<p class="text-sm font-semibold">Machine</p>
 						<div class="flex items-center gap-2">
-							<span data-host-uptime class="text-[.65rem] text-muted-foreground empty:hidden"></span>
+							<span data-host-uptime class="text-xs text-muted-foreground empty:hidden"></span>
 							@button.Button(button.Props{
 								Variant:    button.VariantGhost,
 								Size:       button.SizeIconSm,
 								Class:      "shrink-0 text-muted-foreground",
 								Attributes: templ.Attributes{"data-host-sample": true, "aria-label": "Sample this machine now", "title": "Ask the machine now instead of waiting for its next sample"},
 							}) {
-								↻
+								@ui.Icon("refresh", "size-4")
 							}
 						</div>
 					</div>
@@ -724,7 +650,7 @@ templ ClusterOpsCard() {
 						@hostMeter("disk", "Disk /")
 					</div>
 					<div class="flex items-center justify-between gap-3">
-						<p data-host-load class="font-mono text-[.65rem] text-muted-foreground empty:hidden"></p>
+						<p data-host-load class="font-mono text-xs text-muted-foreground empty:hidden"></p>
 						<div data-host-strip class="flex h-5 w-24 items-end gap-px" title="CPU over the last hour"></div>
 					</div>
 					<div data-host-containers class="flex flex-wrap items-center gap-1.5 empty:hidden"></div>
@@ -735,18 +661,18 @@ templ ClusterOpsCard() {
 				     rather than from anything declared. -->
 				<div data-card-instances-wrap hidden class="space-y-2 border-t border-border pt-4">
 					<div class="flex items-baseline justify-between gap-3">
-						<p class="text-[.68rem] font-semibold uppercase tracking-[.18em] text-muted-foreground">Running here</p>
-						<span data-card-instances-count class="text-[.65rem] text-muted-foreground"></span>
+						<p class="text-sm font-semibold">Running here</p>
+						<span data-card-instances-count class="text-xs text-muted-foreground"></span>
 					</div>
 					<div data-card-instances class="flex flex-wrap items-center gap-1.5"></div>
 				</div>
 				@cloudStrip()
 				<!-- What this machine's environment is, and the press that puts it
-				     there. Editing it is under Settings → Cluster; this page is
-				     where things are done to machines. -->
+				     there. Editing it is behind Manage; the card is where things
+				     are done to machines. -->
 				<div data-card-env-wrap hidden class="flex flex-wrap items-center gap-3 border-t border-border pt-4">
 					<div class="min-w-0 flex-1">
-						<p class="text-[.68rem] font-semibold uppercase tracking-[.18em] text-muted-foreground">Environment</p>
+						<p class="text-sm font-semibold">Environment</p>
 						<p data-card-env-note class="truncate text-xs text-muted-foreground"></p>
 					</div>
 					@button.Button(button.Props{
@@ -759,7 +685,7 @@ templ ClusterOpsCard() {
 				</div>
 				<div class="space-y-2 border-t border-border pt-4">
 					<div class="flex items-center justify-between gap-3">
-						<p class="text-[.68rem] font-semibold uppercase tracking-[.18em] text-muted-foreground">Commands</p>
+						<p class="text-sm font-semibold">Commands</p>
 						@button.Button(button.Props{
 							Variant:    button.VariantGhost,
 							Size:       button.SizeSm,
@@ -775,7 +701,7 @@ templ ClusterOpsCard() {
 						<a href="/cluster" class="underline underline-offset-2 hover:text-foreground">Cluster</a>.
 					</p>
 					<div data-node-output hidden class="space-y-1">
-						<p data-node-output-head class="font-mono text-[.65rem] text-muted-foreground"></p>
+						<p data-node-output-head class="font-mono text-xs text-muted-foreground"></p>
 						<pre data-node-output-body class="max-h-72 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap"></pre>
 					</div>
 				</div>
@@ -786,10 +712,10 @@ templ ClusterOpsCard() {
 		<div data-card-action class="flex items-center gap-3 rounded-lg bg-muted/40 px-3 py-2">
 			<div class="min-w-0 flex-1">
 				<p data-card-action-name class="truncate text-sm font-medium"></p>
-				<p data-card-action-command class="truncate font-mono text-[.65rem] text-muted-foreground"></p>
-				<p data-card-action-schedule class="truncate text-[.65rem] text-muted-foreground empty:hidden"></p>
+				<p data-card-action-command class="truncate font-mono text-xs text-muted-foreground"></p>
+				<p data-card-action-schedule class="truncate text-xs text-muted-foreground empty:hidden"></p>
 			</div>
-			<span data-card-action-last class="shrink-0 text-[.65rem] text-muted-foreground empty:hidden"></span>
+			<span data-card-action-last class="shrink-0 text-xs text-muted-foreground empty:hidden"></span>
 			@button.Button(button.Props{
 				Variant:    button.VariantOutline,
 				Size:       button.SizeSm,
@@ -812,15 +738,16 @@ templ cloudStrip() {
 	     an SSH command, it fails to have one run at all. -->
 	<div data-cloud hidden class="space-y-3 border-t border-border pt-4">
 		<div class="flex items-center justify-between gap-3">
-			<p class="text-[.68rem] font-semibold uppercase tracking-[.18em] text-muted-foreground">Cloud</p>
+			<p class="text-sm font-semibold">Cloud</p>
 			<span data-cloud-state class="cn-badge inline-flex w-fit shrink-0 items-center justify-center whitespace-nowrap"></span>
 		</div>
-		<p data-cloud-meta class="truncate font-mono text-[.65rem] text-muted-foreground empty:hidden"></p>
+		<p data-cloud-meta class="text-xs text-muted-foreground wrap-anywhere empty:hidden"></p>
+		<dl data-cloud-facts hidden class="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-3"></dl>
 		<div data-cloud-transfer-wrap class="space-y-1">
 			<div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
 				<div data-cloud-transfer-bar class="h-full rounded-full bg-primary" style="width:0%"></div>
 			</div>
-			<p data-cloud-transfer class="text-[.65rem] text-muted-foreground empty:hidden"></p>
+			<p data-cloud-transfer class="text-xs text-muted-foreground empty:hidden"></p>
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
 			@button.Button(button.Props{
@@ -866,6 +793,17 @@ templ cloudStrip() {
 	</div>
 }
 
+// headWhere is one of the three things about where a machine is: its public
+// address, its private one, the firewall group in front of it. Shown by
+// cluster.js, for the whole list at once, when any machine on it is linked to a
+// provider that could say.
+templ headWhere(key, label string) {
+	<div data-head-where={ key } class="hidden w-28 shrink-0 flex-col">
+		<p class="text-xs text-muted-foreground">{ label }</p>
+		<p data-value class="flex min-w-0 items-baseline truncate text-xs leading-5"></p>
+	</div>
+}
+
 // headFigure is a compact two-line value used by list heads in this package.
 // Fixed width keeps its column aligned down the list.
 templ headFigure(label string) {
@@ -879,21 +817,21 @@ templ headFigure(label string) {
 // shape — but a column reading "stored" or "eu-central" is not, so the pages
 // that need the word have one.
 templ headLabel(label string) {
-	<p class="text-[.6rem] uppercase tracking-[.14em] text-muted-foreground">{ label }</p>
+	<p class="text-xs text-muted-foreground">{ label }</p>
 }
 
 // headStat is one of the machine's own numbers, as text. The bar version lives
 // in the fold; a list needs the figure, not the drawing.
 templ headStat(key, label string) {
 	<div data-head-stat={ key } class="hidden w-16 shrink-0 flex-col lg:flex">
-		<p class="text-[.6rem] uppercase tracking-[.14em] text-muted-foreground">{ label }</p>
+		<p class="text-xs text-muted-foreground">{ label }</p>
 		<p data-head-value={ key } class="font-mono text-sm tabular-nums"></p>
 	</div>
 }
 
 templ hostMeter(key, label string) {
 	<div data-host-tile class="space-y-1">
-		<p class="text-[.6rem] uppercase tracking-[.14em] text-muted-foreground">{ label }</p>
+		<p class="text-xs text-muted-foreground">{ label }</p>
 		<p data-host-value={ key } class="font-mono text-sm tabular-nums"></p>
 		<div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
 			<div data-host-bar={ key } class="h-full rounded-full bg-primary" style="width:0%"></div>
@@ -905,7 +843,7 @@ templ hostMeter(key, label string) {
 // of context under that.
 templ cardMetric(label string) {
 	<div class="space-y-1">
-		<p class="text-[.6rem] uppercase tracking-[.14em] text-muted-foreground">{ label }</p>
+		<p class="text-xs text-muted-foreground">{ label }</p>
 		{ children... }
 	</div>
 }
@@ -922,7 +860,7 @@ templ ClusterCard() {
 			}
 			@card.Action() {
 				@button.Button(button.Props{Href: "/cluster", Variant: button.VariantGhost, Size: button.SizeSm}) {
-					Manage →
+					Manage
 				}
 			}
 		}
@@ -954,8 +892,8 @@ templ MachineTerminal() {
 	<section class="space-y-3 rounded-xl border border-border bg-card p-4">
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<div>
-				<h2 class="text-xs font-semibold uppercase tracking-[.18em] text-muted-foreground">Terminal</h2>
-				<span data-machine-hint class="mt-1 block text-[.65rem] text-muted-foreground empty:hidden"></span>
+				<h2 class="text-sm font-semibold">Terminal</h2>
+				<span data-machine-hint class="mt-1 block text-xs text-muted-foreground empty:hidden"></span>
 			</div>
 			<div class="flex flex-wrap items-center gap-2">
 				@button.Button(button.Props{
@@ -971,22 +909,22 @@ templ MachineTerminal() {
 		     a terminal emulator it never uses. -->
 		<div data-machine-interactive hidden class="space-y-2 rounded-lg border border-border bg-background p-2">
 			<div class="flex items-center justify-between gap-3 px-1">
-				<p data-machine-interactive-status class="text-[.65rem] text-muted-foreground">Connecting…</p>
+				<p data-machine-interactive-status class="text-xs text-muted-foreground">Connecting…</p>
 				@button.Button(button.Props{
 					Variant:    button.VariantGhost,
 					Size:       button.SizeSm,
-					Class:      "h-7 px-2 text-[.65rem] text-muted-foreground",
+					Class:      "h-7 px-2 text-xs text-muted-foreground",
 					Attributes: templ.Attributes{"data-machine-interactive-close": true},
 				}) {
 					Disconnect
 				}
 			</div>
 			<div data-machine-xterm class="h-[28rem] overflow-hidden rounded-md"></div>
-			<p class="px-1 text-[.65rem] leading-relaxed text-muted-foreground">
+			<p class="px-1 text-xs leading-relaxed text-muted-foreground">
 				Live SSH PTY — nano, arrows and control keys work. Guard logs the session start and end, not each command typed inside it.
 			</p>
 		</div>
-		<p class="text-[.65rem] leading-relaxed text-muted-foreground">
+		<p class="text-xs leading-relaxed text-muted-foreground">
 			Open a persistent terminal for shell commands and full-screen programs. Disconnecting closes the SSH session cleanly.
 		</p>
 	</section>

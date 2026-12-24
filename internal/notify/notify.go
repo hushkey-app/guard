@@ -66,6 +66,7 @@ const (
 	KindScheduleStale = "schedule.stale"
 	KindClusterRule   = "cluster.rule"
 	KindViewRule      = "view.rule"
+	KindRegistryFull  = "registry.full"
 	KindTest          = "test"
 )
 

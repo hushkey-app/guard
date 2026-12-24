@@ -79,7 +79,7 @@ func (c *Client) call(ctx context.Context, apiKey, method, address string, body,
 	case response.StatusCode == http.StatusNotFound:
 		return ErrNotFound
 	case response.StatusCode >= 300:
-		return fmt.Errorf("vultr answered %s: %s", response.Status, condense(answer))
+		return answered("vultr", response.Status, answer)
 	}
 	if out == nil {
 		return nil
@@ -140,6 +140,15 @@ type nextCursor struct {
 			Next string `json:"next"`
 		} `json:"links"`
 	} `json:"meta"`
+}
+
+// answered is a refusal in words: who said it, the status, and what came with
+// it. A gateway in the way often says nothing at all.
+func answered(who, status string, body []byte) error {
+	if said := condense(body); said != "" {
+		return fmt.Errorf("%s answered %s: %s", who, status, said)
+	}
+	return fmt.Errorf("%s answered %s", who, status)
 }
 
 // condense flattens an error body to one short line for an error message.

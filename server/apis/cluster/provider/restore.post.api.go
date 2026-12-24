@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/hushkey-app/guard/server/apis/cloud"
+	"github.com/hushkey-app/guard/server/apis/fleet"
 	"github.com/mirairoad/howl-go/core/api"
 )
 
@@ -54,6 +55,7 @@ var Restore = api.Define(api.Spec[api.None, RestoreRequest, api.None]{
 		if err != nil {
 			return api.None{}, cloud.Fail(err)
 		}
+		fleet.Get().Stir()
 		return api.None{}, nil
 	},
 })

@@ -5,14 +5,16 @@
 // saved. Splitting them across two pages would mean a feature nobody can
 // finish configuring without navigating twice.
 //
-// Every row saves itself. There is no page-wide save button on purpose: these
-// are independent rows that other people's machines are judged by, and a single
-// "save everything" is how somebody's half-typed threshold reaches production
-// alongside the change they meant to make.
+// The rows only say what is; the two sheets are where anything is changed, one
+// rule or one destination at a time. These are independent things other people's
+// machines are judged by, and a half-typed threshold should not be able to reach
+// production alongside the change somebody meant to make.
 
-import { adminHeaders, el, qs, qsa, relativeTime, request } from "./core.js";
+import { adminHeaders, el, qs, relativeTime, request } from "./core.js";
 import { ensure, forget } from "./store.js";
 import { ask } from "./cluster.js";
+import { attachMenu } from "./sheet.js";
+import { closeWizard, openWizard, submitLabel, wizard } from "./wizard.js";
 
 let webhooks = [];
 let monitors = [];
@@ -31,9 +33,9 @@ export async function refreshAlerts() {
   // Two keys, not one. The rules change when somebody edits them; the machines
   // change every three seconds, because a health check moved a latency by a
   // millisecond. Folding both into one value would mean this page rebuilt its
-  // rows — losing a half-typed threshold and the cursor in it — every time the
-  // prober did its job. So the machine half is reduced to what this page
-  // actually uses: an id and a name.
+  // rows, and shut the menu open on one of them, every time the prober did its
+  // job. So the machine half is reduced to what this page actually uses: an id
+  // and a name.
   await Promise.all([
     ensure("alerts.catalogue",
       () => request("/api/cluster/monitors", { headers: adminHeaders() }),
@@ -57,9 +59,9 @@ export async function refreshAlerts() {
   ]);
 }
 
-// Both halves or neither: a rule row needs the metric vocabulary and the
-// machine list at once, and drawing it with half of them would offer a picker
-// with nothing in it.
+// Both halves or neither: a rule is a sentence with a measurement and a machine
+// in it, and drawing it with one of them would put "Machine 4" on screen and
+// then change it.
 const loaded = { catalogue: false, names: false };
 
 function renderAll() {
@@ -80,62 +82,75 @@ function renderWebhooks() {
   qs("[data-webhook-empty]").hidden = webhooks.length > 0;
 }
 
+const when = (stamp) => (stamp && !stamp.startsWith("0001") ? relativeTime(stamp) : "");
+
 function webhookRow(template, hook) {
   const row = template.content.firstElementChild.cloneNode(true);
-  row.dataset.webhookId = hook.id || 0;
-  qs('[data-webhook-field="name"]', row).value = hook.name || "";
-  qs('[data-webhook-field="url"]', row).value = hook.url || "";
-  qs('[data-webhook-field="header"]', row).value = hook.header || "";
-
-  // A stored token is dots and a Change button, the same bargain a machine's
-  // password makes: what is on screen is not the token, so there is nothing to
-  // edit in place — changing it means typing the new one in full.
-  const token = qs('[data-webhook-field="token"]', row);
-  const change = qs("[data-webhook-change]", row);
-  if (hook.has_token) {
-    token.value = "••••••••••••";
-    token.readOnly = true;
-    change.hidden = false;
-  }
-
-  const state = qs("[data-webhook-state]", row);
-  if (hook.last_error) {
-    state.textContent = `last delivery failed · ${hook.last_error}`;
-    state.className = "text-[.65rem] text-destructive empty:hidden";
-  } else if (hook.last_sent_at && !hook.last_sent_at.startsWith("0001")) {
-    state.textContent = `last sent ${relativeTime(hook.last_sent_at)}`;
-    state.className = "text-[.65rem] text-muted-foreground empty:hidden";
-  }
-  // A destination that has never been saved cannot be tested: the server sends
-  // from the stored row, on purpose, so that what is tested is what will fire.
-  if (!hook.id) qs("[data-webhook-test]", row).disabled = true;
+  row.dataset.webhook = hook.id;
+  qs("[data-webhook-name]", row).textContent = hook.name;
+  qs("[data-webhook-url]", row).textContent = hook.url;
+  const sent = when(hook.last_sent_at);
+  webhookState(row, hook.last_error ? `The last delivery failed: ${hook.last_error}` : sent ? `Last sent ${sent}` : "", Boolean(hook.last_error));
+  attachMenu(row, `menu-webhook-${hook.id}`);
   return row;
 }
 
-async function saveWebhook(row) {
-  const id = Number(row.dataset.webhookId) || 0;
-  const token = qs('[data-webhook-field="token"]', row);
-  const body = {
-    id,
-    name: qs('[data-webhook-field="name"]', row).value.trim(),
-    url: qs('[data-webhook-field="url"]', row).value.trim(),
-    header: qs('[data-webhook-field="header"]', row).value.trim(),
-  };
-  // Absent leaves the stored token alone; a value replaces it. The dots are
-  // never sent back as a token — that is the one thing that would turn a
-  // rename into a credential nobody can use.
-  if (!token.readOnly) body.token = token.value;
-  await request("/api/webhooks", { method: "PUT", headers: adminHeaders(), body: JSON.stringify(body) });
-  forget("alerts.catalogue");
-  await refreshAlerts();
+function webhookState(row, words, failed = false) {
+  const state = qs("[data-webhook-state]", row);
+  state.textContent = words;
+  state.toggleAttribute("data-failed", failed);
 }
 
-async function testWebhook(row, control) {
-  const id = Number(row.dataset.webhookId) || 0;
-  const state = qs("[data-webhook-state]", row);
-  state.textContent = "sending…";
-  state.className = "text-[.65rem] text-muted-foreground empty:hidden";
-  const previous = control.textContent;
+const hookField = (name) => qs(`[data-webhook-field="${name}"]`);
+
+// The destination being edited, and where to go once it is saved: the rule wizard
+// sends somebody here from its last step and wants them back.
+let editingHook = { id: 0, after: null };
+
+function openWebhook({ id = 0, after = null } = {}) {
+  const hook = webhooks.find((entry) => entry.id === id);
+  const form = qs('form[data-wizard="webhook"]');
+  if (!form) return;
+  form.reset();
+  editingHook = { id, after };
+  qs("[data-webhook-title]").textContent = hook ? `Edit ${hook.name}` : "Add a destination";
+  submitLabel("webhook", hook ? "Save destination" : "Add destination");
+  hookField("name").value = hook?.name || "";
+  hookField("url").value = hook?.url || "";
+  hookField("header").value = hook?.header || "";
+  // A stored token is dots and a Change button, the same bargain a machine's
+  // password makes: what is on screen is not the token, so there is nothing to
+  // edit in place — changing it means typing the new one in full.
+  const token = hookField("token");
+  token.readOnly = Boolean(hook?.has_token);
+  token.value = hook?.has_token ? "••••••••••••" : "";
+  qs("[data-webhook-change]").hidden = !hook?.has_token;
+  openWizard("webhook");
+}
+
+wizard("webhook", {
+  async submit() {
+    const token = hookField("token");
+    const body = {
+      id: editingHook.id,
+      name: hookField("name").value.trim(),
+      url: hookField("url").value.trim(),
+      header: hookField("header").value.trim(),
+    };
+    // Absent leaves the stored token alone; a value replaces it. The dots are
+    // never sent back as a token — that is the one thing that would turn a
+    // rename into a credential nobody can use.
+    if (!token.readOnly) body.token = token.value;
+    const { after } = editingHook;
+    const saved = await request("/api/webhooks", { method: "PUT", headers: adminHeaders(), body: JSON.stringify(body) });
+    await reload();
+    closeWizard("webhook");
+    after?.(saved?.id || webhooks.find((hook) => hook.name === body.name)?.id || 0);
+  },
+});
+
+async function testWebhook(row, id, control) {
+  webhookState(row, "Sending…");
   control.disabled = true;
   try {
     const result = await request("/api/webhooks/test", {
@@ -143,33 +158,28 @@ async function testWebhook(row, control) {
     });
     // A refusal comes back as a 200 carrying the reason, because "the webhook
     // answered 401" is the answer to the question that was asked.
-    state.textContent = result.ok ? "test delivered" : `test failed · ${result.error}`;
-    state.className = result.ok
-      ? "text-[.65rem] text-muted-foreground empty:hidden"
-      : "text-[.65rem] text-destructive empty:hidden";
+    webhookState(row, result.ok ? "The test was delivered." : `The test failed: ${result.error}`, !result.ok);
   } finally {
     control.disabled = false;
-    control.textContent = previous;
   }
 }
 
-async function removeWebhook(row) {
-  const id = Number(row.dataset.webhookId) || 0;
-  if (!id) {
-    row.remove();
-    return;
-  }
+async function removeWebhook(id) {
   const hook = webhooks.find((candidate) => candidate.id === id);
   const using = monitors.filter((monitor) => monitor.webhook_id === id).length;
   const yes = await ask({
-    title: `Remove ${hook?.name || "this destination"}?`,
+    title: `Delete ${hook?.name || "this destination"}?`,
     body: using
-      ? `${using} rule${using === 1 ? "" : "s"} point here, and they go with it — a rule with nowhere to send is a rule that decides something is wrong and tells no one.`
-      : "Nothing points at it yet.",
-    confirm: "Remove",
+      ? `${using} rule${using === 1 ? " points" : "s point"} here and ${using === 1 ? "goes" : "go"} with it. A rule with nowhere to send decides something is wrong and tells no one.`
+      : "Nothing points at it.",
+    confirm: "Delete destination",
   });
   if (!yes) return;
   await request(`/api/webhooks/${id}`, { method: "DELETE", headers: adminHeaders() });
+  await reload();
+}
+
+async function reload() {
   forget("alerts.catalogue");
   await refreshAlerts();
 }
@@ -190,88 +200,116 @@ function renderMonitors() {
 
   const sections = [];
   for (const category of categories) {
-    const own = monitors.filter((monitor) => categoryOf(monitor) === category);
+    const own = monitors.filter((monitor) => metricOf(monitor.metric)?.category === category
+      || (!metricOf(monitor.metric) && category === "Service"));
     const foreign = category === "Jobs" ? jobs : category === "Views" ? viewRules : [];
     if (!own.length && !foreign.length) continue;
-    sections.push(categoryHeading(category, own.length + foreign.length));
-    sections.push(...own.map((monitor) => monitorRow(template, monitor)));
-    sections.push(...foreign.map((rule) => foreignRow(category, rule)));
+    const section = qs("[data-monitor-group-template]").content.firstElementChild.cloneNode(true);
+    qs("[data-name]", section).textContent = category;
+    qs("[data-hint]", section).textContent = CATEGORY_HINTS[category] || "";
+    qs("[data-rows]", section).replaceChildren(
+      ...own.map((monitor) => monitorRow(template, monitor)),
+      ...foreign.map((rule) => foreignRow(category, rule)),
+    );
+    sections.push(section);
   }
-  // A rule being added has no category yet — it sits at the end until saved.
   host.replaceChildren(...sections);
   qs("[data-monitor-empty]").hidden = sections.length > 0;
 }
 
-function categoryOf(monitor) {
-  return metrics.find((metric) => metric.key === monitor.metric)?.category || "Service";
-}
+const metricOf = (key) => metrics.find((metric) => metric.key === key);
 
 const CATEGORY_HINTS = {
-  Service: "answered by the health check, from outside, with no login",
-  Machine: "answered by the box itself over SSH — only where guard has a way in",
-  Jobs: "stored commands that stopped succeeding · edited under Settings → Cluster",
-  Views: "saved panels with a line across them · edited in the view's drawer",
+  Service: "The health check, asked from outside with no login.",
+  Machine: "The machine's own numbers, only where guard has a login.",
+  Jobs: "Stored commands that stopped succeeding.",
+  Views: "Saved panels with a line across them.",
 };
 
-function categoryHeading(category, count) {
-  const row = el("div", "flex flex-wrap items-baseline gap-x-3 gap-y-1 bg-muted/30 px-5 py-2");
-  row.append(
-    el("p", "text-[.68rem] font-semibold uppercase tracking-[.18em] text-muted-foreground", category),
-    el("span", "text-[.65rem] text-muted-foreground", `${count} rule${count === 1 ? "" : "s"}`),
-    el("span", "text-[.65rem] text-muted-foreground", CATEGORY_HINTS[category] || ""),
-  );
+function foreignRow(category, rule) {
+  const row = qs("[data-foreign-row-template]").content.firstElementChild.cloneNode(true);
+  const job = category === "Jobs";
+  row.toggleAttribute("data-firing", Boolean(rule.firing));
+  qs("[data-name]", row).textContent = job ? `${rule.node} · ${rule.action}` : rule.view;
+  qs("[data-line]", row).textContent = job
+    ? `No success in ${Math.round(rule.stale_after_seconds / 60)} minutes${rule.schedule ? `, runs ${rule.schedule}` : ""}`
+    : `Goes ${rule.op} ${rule.threshold}${rule.value !== undefined ? `, reading ${round(rule.value)}` : ""}`;
+  qs("[data-label]", row).textContent = job ? "Cluster" : "Views";
+  qs("[data-link]", row).href = job ? "/cluster" : "/views";
   return row;
 }
 
-// A rule guard owns somewhere else: shown so the list is the whole answer, and
-// linked rather than edited so there is one place each rule is written.
-function foreignRow(category, rule) {
-  const row = el("div", "flex flex-wrap items-center gap-3 px-5 py-3");
-  const label = category === "Jobs"
-    ? `${rule.node} · ${rule.action}`
-    : rule.view;
-  const detail = category === "Jobs"
-    ? `no success in ${Math.round(rule.stale_after_seconds / 60)} min${rule.schedule ? ` · ${rule.schedule}` : ""}`
-    : `${rule.op} ${rule.threshold}${rule.value !== undefined ? ` · reading ${round(rule.value)}` : ""}`;
-  const where = el("div", "min-w-0 flex-1");
-  where.append(
-    el("p", "truncate text-sm", label),
-    el("p", "truncate text-[.65rem] text-muted-foreground", detail),
-  );
-  const state = el("span", rule.firing
-    ? "shrink-0 text-[.65rem] text-destructive"
-    : "shrink-0 text-[.65rem] text-muted-foreground", rule.firing ? "firing" : "ok");
-  const link = el("a", "shrink-0 text-[.65rem] underline underline-offset-2 hover:text-foreground",
-    category === "Jobs" ? "Settings → Cluster" : "Open the view");
-  link.href = category === "Jobs" ? "/cluster" : "/views";
-  row.append(where, state, link);
-  return row;
+const measure = (value, unit) => (unit === "%" ? `${round(value)}%` : unit ? `${round(value)} ${unit}` : String(round(value)));
+
+// The rule as somebody would say it. The same words are the row's name and the
+// first half of the wizard's last step, so what was agreed to is what is listed.
+function ruleWords(rule) {
+  const metric = metricOf(rule.metric);
+  const name = metric?.label || rule.metric;
+  const hold = Math.round((rule.for_seconds || 0) / 60);
+  const held = hold ? ` for ${hold} minute${hold === 1 ? "" : "s"}` : "";
+  if (metric?.state) return `${name}${held}`;
+  return `${name} ${rule.op} ${measure(rule.threshold, metric?.unit)}${held}`;
 }
+
+const machineWords = (id) => (id ? nodes.find((node) => node.id === id)?.name || "A machine that is gone" : "Every machine");
 
 function monitorRow(template, monitor) {
   const row = template.content.firstElementChild.cloneNode(true);
-  row.dataset.monitorId = monitor.id || 0;
+  row.dataset.monitor = monitor.id;
+  const unit = metricOf(monitor.metric)?.unit;
+  const states = monitor.states || [];
+  const firing = states.filter((state) => state.firing);
+  row.toggleAttribute("data-firing", firing.length > 0);
+  // Grey is "not saying anything": off, or nothing measured yet. A green dot on
+  // a rule that is watching nothing is how an outage goes unnoticed.
+  row.toggleAttribute("data-idle", !monitor.enabled || !states.length);
+  qs("[data-monitor-name]", row).textContent = ruleWords(monitor);
+  qs("[data-monitor-where]", row).textContent = [
+    machineWords(monitor.node_id),
+    `tells ${webhooks.find((hook) => hook.id === monitor.webhook_id)?.name || "nobody"}`,
+    monitor.enabled ? "" : "turned off",
+  ].filter(Boolean).join(", ");
+  qs("[data-monitor-state]", row).textContent = firing.length
+    ? `Firing on ${firing.map((state) => `${state.node_name || "?"} (${measure(state.value, unit)})`).join(", ")}`
+    : "";
+  qs("[data-monitor-reading]", row).textContent = monitor.enabled && !firing.length ? reading(monitor, states, unit) : "";
+  qs('[data-act="toggle"] [data-label]', row).textContent = monitor.enabled ? "Turn off" : "Turn on";
+  attachMenu(row, `menu-monitor-${monitor.id}`);
+  return row;
+}
 
-  const machine = qs('[data-monitor-field="node"]', row);
-  machine.replaceChildren(
-    // Zero is not "none": it is every machine, including the ones added next
-    // month, which is how one disk rule covers a fleet.
-    el("option", "", "Every machine"),
-    ...nodes.map((node) => {
-      const option = el("option", "", node.name);
-      option.value = node.id;
-      return option;
-    }),
-  );
-  machine.firstElementChild.value = "0";
-  machine.value = String(monitor.node_id || 0);
+// What the rule is currently reading, which is the only way to tell a rule that
+// is watching from a rule that is watching nothing. The reading nearest the line
+// is the one worth showing: the lowest for a rule about falling below it.
+function reading(monitor, states, unit) {
+  if (!states.length) return "nothing measured yet";
+  if (metricOf(monitor.metric)?.state) return "passing";
+  const worst = [...states].sort((a, b) => (monitor.op === "below" ? a.value - b.value : b.value - a.value))[0];
+  return [states.length > 1 || !monitor.node_id ? worst.node_name : "", measure(worst.value, unit)].filter(Boolean).join(" ");
+}
 
-  const metric = qs('[data-monitor-field="metric"]', row);
+const round = (value) => (Number.isInteger(value) ? value : Number(Number(value).toFixed(1)));
+
+// ------------------------------------------------------------- the rule wizard
+
+const rule = (name) => qs(`[data-monitor-field="${name}"]`);
+let editingRule = 0;
+
+function openMonitor(id = 0) {
+  const form = qs('form[data-wizard="monitor"]');
+  if (!form) return;
+  const monitor = monitors.find((entry) => entry.id === id);
+  form.reset();
+  editingRule = id;
+  qs("[data-monitor-title]").textContent = monitor ? "Edit this rule" : "Add a rule";
+  submitLabel("monitor", monitor ? "Save rule" : "Add rule");
+
   // Grouped in the picker for the same reason the list is: "CPU" and "Response
   // time" are answered by different things, and one of them is silent on a
   // machine with no login.
   const options = [...qs("[data-metric-options]").content.cloneNode(true).children];
-  metric.replaceChildren(...categories.flatMap((category) => {
+  rule("metric").replaceChildren(...categories.flatMap((category) => {
     const own = options.filter((option) => option.dataset.category === category);
     if (!own.length) return [];
     const group = document.createElement("optgroup");
@@ -279,150 +317,142 @@ function monitorRow(template, monitor) {
     group.append(...own);
     return [group];
   }));
-  metric.value = monitor.metric || metrics[0]?.key || "";
-
-  qs('[data-monitor-field="op"]', row).value = monitor.op || "above";
-  qs('[data-monitor-field="threshold"]', row).value = monitor.threshold ?? "";
-  qs('[data-monitor-field="for"]', row).value = monitor.for_seconds ? Math.round(monitor.for_seconds / 60) : "";
-  qs('[data-monitor-field="enabled"]', row).checked = monitor.id ? !!monitor.enabled : true;
-
-  const destination = qs('[data-monitor-field="webhook"]', row);
-  destination.replaceChildren(...webhooks.map((hook) => {
-    const option = el("option", "", hook.name);
-    option.value = hook.id;
-    return option;
-  }));
-  if (!webhooks.length) destination.replaceChildren(el("option", "", "add a destination first"));
-  destination.value = String(monitor.webhook_id || webhooks[0]?.id || "");
-
-  shapeForMetric(row);
-  qs("[data-monitor-state]", row).textContent = firingLine(monitor);
-  qs("[data-monitor-state]", row).className = (monitor.states || []).some((state) => state.firing)
-    ? "text-[.65rem] text-destructive empty:hidden"
-    : "text-[.65rem] text-muted-foreground empty:hidden";
-  return row;
+  rule("metric").value = monitor?.metric || metrics[0]?.key || "";
+  // Zero is not "none": it is every machine, including the ones added next
+  // month, which is how one disk rule covers a fleet.
+  rule("node").replaceChildren(new Option("Every machine", "0"), ...nodes.map((node) => new Option(node.name, node.id)));
+  rule("node").value = String(monitor?.node_id || 0);
+  rule("threshold").value = monitor?.threshold ?? "";
+  rule("for").value = monitor ? Math.round((monitor.for_seconds || 0) / 60) : 5;
+  rule("enabled").checked = monitor ? Boolean(monitor.enabled) : true;
+  fillDestinations(monitor?.webhook_id);
+  shapeForMetric(monitor?.op);
+  openWizard("monitor", { free: Boolean(monitor) });
 }
 
-// What the rule is currently reading, which is the only way to tell a rule that
-// is watching from a rule that is watching nothing.
-function firingLine(monitor) {
-  const states = monitor.states || [];
-  if (!states.length) return monitor.id ? "nothing measured yet" : "";
-  const firing = states.filter((state) => state.firing);
-  if (firing.length) {
-    return `firing on ${firing.map((state) => `${state.nodeName || state.node_name || "?"} (${round(state.value)})`).join(", ")}`;
-  }
-  const worst = states.slice().sort((a, b) => b.value - a.value)[0];
-  return `ok · ${worst.node_name || ""} ${round(worst.value)}`.trim();
+function fillDestinations(chosen) {
+  rule("webhook").replaceChildren(...webhooks.map((hook) => new Option(hook.name, hook.id)));
+  rule("webhook").value = String(chosen || webhooks[0]?.id || "");
+  qs("[data-monitor-destination]").hidden = !webhooks.length;
+  qs("[data-monitor-no-destination]").hidden = webhooks.length > 0;
 }
 
-const round = (value) => (Number.isInteger(value) ? value : Number(value).toFixed(1));
-
-// A state rule — "health check failing" — has nothing to put in a threshold
-// box, so the box goes away rather than sitting there wanting a number.
-function shapeForMetric(row) {
-  const metric = qs('[data-monitor-field="metric"]', row);
-  const option = metric.selectedOptions[0];
-  const isState = option?.dataset.state === "1";
-  const threshold = qs('[data-monitor-field="threshold"]', row);
-  threshold.hidden = isState;
-  threshold.closest("label").hidden = isState;
-  qs('[data-monitor-field="op"]', row).hidden = isState;
-  qs("[data-monitor-unit]", row).textContent = option?.dataset.unit || "";
+// A state rule — "health check failing" — has nothing to put in a threshold box,
+// so the box goes away rather than sitting there wanting a number.
+function shapeForMetric(op = "") {
+  const metric = metricOf(rule("metric").value);
+  qs("[data-monitor-line]").hidden = Boolean(metric?.state);
+  rule("op").value = op || metric?.op || "above";
+  qs("[data-monitor-unit]").textContent = metric?.unit || "";
+  qs("[data-monitor-metric-note]").textContent = metric?.category === "Machine"
+    ? "Read from the machine over SSH. One with no login is skipped, never counted as zero."
+    : "Asked from outside, so it needs no login on the machine.";
 }
 
-async function saveMonitor(row) {
-  const metric = qs('[data-monitor-field="metric"]', row);
-  const body = {
-    id: Number(row.dataset.monitorId) || 0,
-    node_id: Number(qs('[data-monitor-field="node"]', row).value) || 0,
-    metric: metric.value,
-    op: qs('[data-monitor-field="op"]', row).value,
-    threshold: Number(qs('[data-monitor-field="threshold"]', row).value) || 0,
-    // Typed in minutes, stored in seconds — a hold measured in seconds is a
-    // field people put 5 in.
-    for_seconds: Math.round(Number(qs('[data-monitor-field="for"]', row).value || 0) * 60),
-    webhook_id: Number(qs('[data-monitor-field="webhook"]', row).value) || 0,
-    enabled: qs('[data-monitor-field="enabled"]', row).checked,
-  };
-  await request("/api/cluster/monitors", { method: "PUT", headers: adminHeaders(), body: JSON.stringify(body) });
-  forget("alerts.catalogue");
-  await refreshAlerts();
+const drafted = () => ({
+  id: editingRule,
+  node_id: Number(rule("node").value) || 0,
+  metric: rule("metric").value,
+  op: rule("op").value,
+  threshold: metricOf(rule("metric").value)?.state ? 0 : Number(rule("threshold").value) || 0,
+  // Typed in minutes, stored in seconds — a hold measured in seconds is a
+  // field people put 5 in.
+  for_seconds: Math.round(Number(rule("for").value || 0) * 60),
+  webhook_id: Number(rule("webhook").value) || 0,
+  enabled: rule("enabled").checked,
+});
+
+function sayRule() {
+  const body = drafted();
+  const hook = webhooks.find((entry) => entry.id === body.webhook_id)?.name;
+  const words = ruleWords(body);
+  const node = body.node_id ? machineWords(body.node_id) : "any machine";
+  qs("[data-monitor-sentence]").textContent = !hook
+    ? "Nothing yet. Add a destination first."
+    : `${words} on ${node}: guard tells ${hook}, and tells it again when that stops.${body.enabled ? "" : " Not until you turn it on."}`;
 }
 
-async function removeMonitor(row) {
-  const id = Number(row.dataset.monitorId) || 0;
-  if (!id) {
-    row.remove();
-    return;
-  }
+wizard("monitor", {
+  enter(step) { if (step === 2) sayRule(); },
+  check(step) { return step === 2 && !webhooks.length ? "Add a destination first." : ""; },
+  async submit() {
+    await request("/api/cluster/monitors", { method: "PUT", headers: adminHeaders(), body: JSON.stringify(drafted()) });
+    await reload();
+    closeWizard("monitor");
+  },
+});
+
+async function toggleMonitor(id) {
+  const monitor = monitors.find((entry) => entry.id === id);
+  if (!monitor) return;
+  const { node_id, metric, op, threshold, for_seconds, webhook_id } = monitor;
+  await request("/api/cluster/monitors", {
+    method: "PUT", headers: adminHeaders(),
+    body: JSON.stringify({ id, node_id: node_id || 0, metric, op, threshold: threshold || 0, for_seconds: for_seconds || 0, webhook_id, enabled: !monitor.enabled }),
+  });
+  await reload();
+}
+
+async function removeMonitor(id) {
+  const monitor = monitors.find((entry) => entry.id === id);
+  if (!monitor) return;
+  const yes = await ask({
+    title: "Delete this rule?",
+    body: `${ruleWords(monitor)}, on ${monitor.node_id ? machineWords(monitor.node_id) : "every machine"}. Guard stops watching for it straight away.`,
+    confirm: "Delete rule",
+  });
+  if (!yes) return;
   await request(`/api/cluster/monitors/${id}`, { method: "DELETE", headers: adminHeaders() });
-  forget("alerts.catalogue");
-  await refreshAlerts();
+  await reload();
 }
 
 // ---------------------------------------------------------------------------
 
-function reportOn(control) {
+// A press that failed says so on the row it was about.
+function reportOn(row) {
   return (failure) => {
-    const row = control.closest("[data-webhook], [data-monitor]");
-    const state = row && (qs("[data-webhook-state]", row) || qs("[data-monitor-state]", row));
-    if (state) {
-      state.textContent = failure.message;
-      state.className = "text-[.65rem] text-destructive empty:hidden";
-      return;
-    }
-    console.error(failure);
+    if (row.dataset.webhook) webhookState(row, failure.message, true);
+    else qs("[data-monitor-state]", row).textContent = failure.message;
   };
 }
 
 document.addEventListener("click", (event) => {
-  const add = event.target.closest?.("[data-webhook-add]");
-  if (add) {
-    qs("[data-webhook-rows]").append(webhookRow(qs("[data-webhook-row-template]"), {}));
-    qs("[data-webhook-empty]").hidden = true;
+  if (!qs("[data-webhooks]")) return;
+  if (event.target.closest("[data-webhook-new]")) { openWebhook(); return; }
+  if (event.target.closest("[data-monitor-new]")) { openMonitor(); return; }
+  if (event.target.closest("[data-monitor-add-destination]")) {
+    // There and back, with everything the rule already says still in it: the
+    // form is in the document whether or not its sheet is open.
+    openWebhook({ after: (id) => {
+      openWizard("monitor", { step: 2 });
+      fillDestinations(id);
+      sayRule();
+    } });
     return;
   }
-  const addRule = event.target.closest?.("[data-monitor-add]");
-  if (addRule) {
-    qs("[data-monitor-rows]").append(monitorRow(qs("[data-monitor-row-template]"), {}));
-    qs("[data-monitor-empty]").hidden = true;
-    return;
-  }
-  const change = event.target.closest?.("[data-webhook-change]");
-  if (change) {
-    const token = qs('[data-webhook-field="token"]', change.closest("[data-webhook]"));
+  if (event.target.closest("[data-webhook-change]")) {
+    const token = hookField("token");
     token.readOnly = false;
     token.value = "";
     token.focus();
-    change.hidden = true;
+    qs("[data-webhook-change]").hidden = true;
     return;
   }
-  for (const [selector, handler] of [
-    ["[data-webhook-save]", saveWebhook],
-    ["[data-webhook-remove]", removeWebhook],
-    ["[data-monitor-save]", saveMonitor],
-    ["[data-monitor-remove]", removeMonitor],
-  ]) {
-    const control = event.target.closest?.(selector);
-    if (control) {
-      handler(control.closest("[data-webhook], [data-monitor]")).catch(reportOn(control));
-      return;
-    }
-  }
-  const test = event.target.closest?.("[data-webhook-test]");
-  if (test && !test.disabled) {
-    testWebhook(test.closest("[data-webhook]"), test).catch(reportOn(test));
-  }
+  const act = event.target.closest("[data-act]");
+  const row = act?.closest("[data-webhook], [data-monitor]");
+  if (!row) return;
+  const id = Number(row.dataset.webhook || row.dataset.monitor);
+  const presses = row.dataset.webhook
+    ? { edit: () => openWebhook({ id }), test: () => testWebhook(row, id, act), remove: () => removeWebhook(id) }
+    : { edit: () => openMonitor(id), toggle: () => toggleMonitor(id), remove: () => removeMonitor(id) };
+  Promise.resolve(presses[act.dataset.act]?.()).catch(reportOn(row));
 });
 
-// Changing the measurement reshapes the row, because "health check failing"
-// has no threshold and "disk above" does.
+// Changing the measurement reshapes the next step, because "health check
+// failing" has no threshold and "disk above" does.
 document.addEventListener("change", (event) => {
-  const metric = event.target.closest?.('[data-monitor-field="metric"]');
-  if (!metric) return;
-  const row = metric.closest("[data-monitor]");
-  const option = metric.selectedOptions[0];
-  if (option?.dataset.op) qs('[data-monitor-field="op"]', row).value = option.dataset.op;
-  shapeForMetric(row);
+  const field = event.target.dataset?.monitorField;
+  if (!field) return;
+  if (field === "metric") shapeForMetric();
+  if (field === "webhook" || field === "enabled") sayRule();
 });

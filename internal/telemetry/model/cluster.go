@@ -28,6 +28,19 @@ import (
 type Node struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
+	// NameFollows keeps the name in step with the provider's: rename the
+	// instance there and the machine is renamed here. It means something only on
+	// a machine linked to one.
+	//
+	// A pointer for the reason the password is one. Absent is a caller that has
+	// never heard of it, and then a changed name is somebody typing one, which
+	// is the end of following. True is "keep following", and the name beside it
+	// is ignored: a tab opened before a rename still holds the old name, and
+	// saving a tag from it must not put that back.
+	NameFollows *bool `json:"name_follows,omitempty"`
+	// NameWas is what it was called before the provider's name last replaced
+	// it, so that a rename nobody expected can be read and undone.
+	NameWas string `json:"name_was,omitempty"`
 	// URL is the address that gets probed. It is derived from the parts below
 	// when they are given — the store computes it on save — and typed directly
 	// only by callers that predate them.
@@ -148,12 +161,16 @@ type Node struct {
 	// a reinstall and loses its IP to any number of ordinary events.
 	//
 	// Nothing else about the instance is stored. The plan, the region, the
-	// power state and the snapshots are read live, per open, for the same
-	// reason the registries page reads live: a copy of somebody else's state
-	// is only ever right by coincidence.
+	// addresses, the power state and the snapshots are read from the provider,
+	// for the same reason the registries page reads live: a copy of somebody
+	// else's state is only ever right by coincidence.
 	Provider           string `json:"provider,omitempty"`
 	ProviderAccountID  int64  `json:"provider_account_id,omitempty"`
 	ProviderInstanceID string `json:"provider_instance_id,omitempty"`
+	// Cloud is what that account last said about the instance: its addresses,
+	// its networks, its firewall group, its power. Never stored and never read
+	// from a request; the endpoints attach it from memory (internal/fleet).
+	Cloud *NodeCloud `json:"cloud,omitempty"`
 	// HasIcon says the node's favicon was found and stored. The bytes are not
 	// carried here: at fifteen kilobytes each they would be most of a cluster
 	// response the dashboard refetches every three seconds, for a picture that
