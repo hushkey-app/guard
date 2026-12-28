@@ -44,6 +44,22 @@ const (
 	EnvFile     = ".env"
 )
 
+// whichCompose leaves `$dc` naming the docker compose this box has, or stops.
+const whichCompose = `if docker compose version >/dev/null 2>&1; then dc="docker compose"; ` +
+	`elif command -v docker-compose >/dev/null 2>&1; then dc="docker-compose"; ` +
+	`else echo "no docker compose on this machine" >&2; exit 127; fi; `
+
+// What the script says as it starts containers. Before this the only containers
+// on the box are the last deploy's; after it, there is something to read.
+const (
+	bringingUp = "guard: bringing up the project"
+	recreating = "guard: recreating "
+)
+
+func startingContainers(output string) bool {
+	return strings.Contains(output, bringingUp) || strings.Contains(output, recreating)
+}
+
 // Command is the whole deploy for one machine: write both files, then pull and
 // recreate the service.
 //
@@ -61,41 +77,9 @@ func Command(template model.DeployTemplate, tag string, vars []model.NodeEnvVar)
 	if err := model.ValidateEnvVars(vars); err != nil {
 		return "", err
 	}
-	// The service name reaches the command as a bare shell word, so it is
-	// checked here as well as at the save. `model.DeployTemplate.Validate`
-	// already holds it to the same characters; this is the line that means a
-	// template arriving from anywhere else cannot smuggle a shell metacharacter
-	// into the one field that is not base64.
-	service := template.ServiceName
-	// A template saved before guard derived the service from the compose file
-	// can carry a name the file does not have — the old default was a slug of
-	// the *template's* name, which is what a person calls the deploy rather
-	// than what the file calls the container. Deploying that addresses nothing
-	// and docker says `no such service`. The file is the authority, so it is
-	// read here rather than trusting a stored guess, and the substitution is
-	// announced in the output instead of happening quietly.
-	corrected := ""
-	if declared := model.ServicesInCompose(template.ComposeYAML); len(declared) > 0 {
-		has := false
-		for _, name := range declared {
-			if name == service {
-				has = true
-				break
-			}
-		}
-		if !has {
-			tagged := model.ServiceForTag(template.ComposeYAML)
-			if tagged == "" {
-				return "", fmt.Errorf("this compose file has no service called %s — it declares %s",
-					service, strings.Join(declared, ", "))
-			}
-			corrected = fmt.Sprintf("guard: this template names %q, which the compose file does not have — deploying %q, the service tagged with ${TAG}",
-				service, tagged)
-			service = tagged
-		}
-	}
-	if !composeService.MatchString(service) {
-		return "", fmt.Errorf("%q is not a compose service name", service)
+	service, corrected, err := deployedService(template)
+	if err != nil {
+		return "", err
 	}
 	dir := template.Path
 	var out strings.Builder
@@ -110,9 +94,7 @@ func Command(template model.DeployTemplate, tag string, vars []model.NodeEnvVar)
 	// and the standalone script is what a box provisioned three years ago has;
 	// asking is one line and being wrong is a deploy that fails on a machine
 	// where everything is fine.
-	out.WriteString(`if docker compose version >/dev/null 2>&1; then dc="docker compose"; ` +
-		`elif command -v docker-compose >/dev/null 2>&1; then dc="docker-compose"; ` +
-		`else echo "no docker compose on this machine" >&2; exit 127; fi; `)
+	out.WriteString(whichCompose)
 	// Pull first and separately: an image that will not pull must not take the
 	// running container down with it, and "pull failed" is a different thing to
 	// be told than "it came up and died".
@@ -139,8 +121,8 @@ func Command(template model.DeployTemplate, tag string, vars []model.NodeEnvVar)
 	out.WriteString(`missing=; for svc in $($dc config --services); do ` +
 		`if [ -z "$($dc ps -q "$svc" 2>/dev/null)" ]; then missing="$missing $svc"; fi; done; `)
 	out.WriteString(`if [ -n "$missing" ]; then ` +
-		`echo "guard: bringing up the project ($missing not running)"; up="$dc up -d --remove-orphans"; ` +
-		`else echo "guard: recreating ` + service + ` only"; up="$dc up -d --no-deps ` + service + `"; fi; `)
+		`echo "` + bringingUp + ` ($missing not running)"; up="$dc up -d --remove-orphans"; ` +
+		`else echo "` + recreating + service + ` only"; up="$dc up -d --no-deps ` + service + `"; fi; `)
 	// And the recovery, for the one failure a retry actually cures.
 	//
 	// `port is already allocated` after a recreate is docker not yet having let
@@ -163,6 +145,47 @@ func Command(template model.DeployTemplate, tag string, vars []model.NodeEnvVar)
 		`else rm -f "$log" "$status"; exit "$code"; fi; fi; `)
 	out.WriteString(`rm -f "$log" "$status"; `)
 	return out.String(), nil
+}
+
+// deployedService is the compose service this template recreates, and a line to
+// print when that is not the one the template names.
+func deployedService(template model.DeployTemplate) (service, corrected string, err error) {
+	// The service name reaches the command as a bare shell word, so it is
+	// checked here as well as at the save. `model.DeployTemplate.Validate`
+	// already holds it to the same characters; this is the line that means a
+	// template arriving from anywhere else cannot smuggle a shell metacharacter
+	// into the one field that is not base64.
+	service = template.ServiceName
+	// A template saved before guard derived the service from the compose file
+	// can carry a name the file does not have — the old default was a slug of
+	// the *template's* name, which is what a person calls the deploy rather
+	// than what the file calls the container. Deploying that addresses nothing
+	// and docker says `no such service`. The file is the authority, so it is
+	// read here rather than trusting a stored guess, and the substitution is
+	// announced in the output instead of happening quietly.
+	if declared := model.ServicesInCompose(template.ComposeYAML); len(declared) > 0 {
+		has := false
+		for _, name := range declared {
+			if name == service {
+				has = true
+				break
+			}
+		}
+		if !has {
+			tagged := model.ServiceForTag(template.ComposeYAML)
+			if tagged == "" {
+				return "", "", fmt.Errorf("this compose file has no service called %s — it declares %s",
+					service, strings.Join(declared, ", "))
+			}
+			corrected = fmt.Sprintf("guard: this template names %q, which the compose file does not have — deploying %q, the service tagged with ${TAG}",
+				service, tagged)
+			service = tagged
+		}
+	}
+	if !composeService.MatchString(service) {
+		return "", "", fmt.Errorf("%q is not a compose service name", service)
+	}
+	return service, corrected, nil
 }
 
 // write is one file: content in base64, into a temp file beside the target,

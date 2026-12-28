@@ -559,3 +559,48 @@ WHERE NOT EXISTS (SELECT 1 FROM deploy_runs r WHERE r.id = i.run_id)`).Scan(&orp
 		t.Fatalf("%d machine rows outlived their run", orphans)
 	}
 }
+
+// What the containers said is on the run somebody opens, and not in the list a
+// page asks for every three seconds.
+func TestADeployRunKeepsWhatItsContainersSaid(t *testing.T) {
+	store := NewStore(100)
+	t.Cleanup(func() { store.Close() })
+	node := machine(t, store)
+	run, err := store.CreateDeployRun(model.DeployRun{GroupID: 1, GroupName: "pack", ServiceName: "app", Tag: "v2",
+		Instances: []model.DeployInstance{{NodeID: node.ID, NodeName: node.Name}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	instance := run.Instances[0]
+	if len(instance.Containers) != 0 {
+		t.Fatalf("a new run already has %+v", instance.Containers)
+	}
+	instance.Status = model.InstanceFailed
+	instance.Containers = []model.DeployContainer{{Name: "pack-app-1", Service: "app", State: "exited",
+		Trouble: "stopped with exit code 1", Log: "no DATABASE_URL"}}
+	if err := store.SetDeployInstance(instance); err != nil {
+		t.Fatal(err)
+	}
+
+	whole, err := store.DeployRun(run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := whole.Instances[0].Containers; len(got) != 1 || got[0] != instance.Containers[0] {
+		t.Fatalf("read back %+v", got)
+	}
+	active, err := store.ActiveDeployRuns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if active[0].Instances[0].Containers[0].Log == "" {
+		t.Fatal("the run being watched has lost its logs")
+	}
+	list, err := store.DeployRuns(10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := list[0].Instances[0].Containers; len(got) != 1 || got[0].Log != "" || got[0].Trouble == "" {
+		t.Fatalf("the list carries %+v", got)
+	}
+}

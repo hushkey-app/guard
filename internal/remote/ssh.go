@@ -156,7 +156,59 @@ func (r *Runner) stream(ctx context.Context, login Login, command string, onChun
 	}
 	defer conn.Close()
 	defer client.Close()
+	return r.session(ctx, client, conn, command, onChunk, result, started)
+}
 
+// Held is one connection kept open for several commands, one after another.
+type Held struct {
+	runner      *Runner
+	client      *ssh.Client
+	conn        net.Conn
+	fingerprint string
+}
+
+// Hold logs in once and stays in, for a caller that asks a machine the same
+// thing every couple of seconds.
+//
+// Not Run in a loop, because that is a login each time: `ufw limit ssh` refuses
+// an address after six of those in thirty seconds, and the next thing refused
+// would be the deploy. The caller closes it.
+func (r *Runner) Hold(ctx context.Context, login Login) (*Held, error) {
+	r.prepare()
+	if login.User == "" || login.Address == "" {
+		return nil, errors.New("this machine has no ssh address")
+	}
+	if login.Password == "" {
+		return nil, errors.New("this machine has no stored password")
+	}
+	result := Result{}
+	client, conn, err := r.connect(ctx, login, &result)
+	if err != nil {
+		return nil, err
+	}
+	// connect bounds the handshake by putting the context's deadline on the
+	// socket. Each command brings its own from here on.
+	_ = conn.SetDeadline(time.Time{})
+	return &Held{runner: r, client: client, conn: conn, fingerprint: result.Fingerprint}, nil
+}
+
+// Run is Runner.Run over the connection already open. A command cut short takes
+// the connection with it, since that is the only way to interrupt one: every
+// Run after that fails, and the caller holds a new connection.
+func (h *Held) Run(ctx context.Context, command string) (Result, error) {
+	ctx, cancel := context.WithTimeout(ctx, h.runner.Timeout)
+	defer cancel()
+	return h.runner.session(ctx, h.client, h.conn, command, nil, Result{Fingerprint: h.fingerprint}, time.Now())
+}
+
+func (h *Held) Close() {
+	h.client.Close()
+	h.conn.Close()
+}
+
+// session is one command over a connection somebody else opened and will close.
+func (r *Runner) session(ctx context.Context, client *ssh.Client, conn net.Conn, command string,
+	onChunk func(string), result Result, started time.Time) (Result, error) {
 	shell, err := client.NewSession()
 	if err != nil {
 		return result, fmt.Errorf("could not open a session: %w", err)

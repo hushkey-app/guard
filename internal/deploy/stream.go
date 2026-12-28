@@ -20,6 +20,8 @@ package deploy
 //     ones in between, because the newest frame contains all the output anyway.
 //     The SSH reader must never wait on a socket in somebody's browser.
 
+import "github.com/hushkey-app/guard/internal/telemetry/model"
+
 // Frame is one update about one machine.
 type Frame struct {
 	RunID int64 `json:"run_id"`
@@ -30,9 +32,18 @@ type Frame struct {
 	Kind   string `json:"kind"`
 	Status string `json:"status,omitempty"`
 	Output string `json:"output,omitempty"`
+	// Containers is what the ones it started last said, whole like Output: a
+	// frame that carried only the change could not be dropped.
+	Containers []model.DeployContainer `json:"containers,omitempty"`
 	// Done marks the last frame a watcher will get for this subject, so a page
 	// can close the connection rather than hold one open for a finished deploy.
 	Done bool `json:"done,omitempty"`
+}
+
+// frameOf is a machine's row as a frame.
+func frameOf(instance *model.DeployInstance) Frame {
+	return Frame{Kind: KindRun, RunID: instance.RunID, NodeID: instance.NodeID,
+		Status: instance.Status, Output: instance.Output, Containers: instance.Containers}
 }
 
 // What a frame is about.

@@ -428,7 +428,17 @@ const progress = { deploying: 45, health_check: 75, healthy: 100, failed: 100, i
 function seenAs(instance) {
   const wire = live.get(`run/${instance.run_id}/${instance.node_id}`);
   if (!wire?.output || instance.error) return instance;
-  return { ...instance, output: wire.output, status: wire.status || instance.status };
+  return { ...instance, output: wire.output, status: wire.status || instance.status, containers: wire.containers || [] };
+}
+
+// How a machine is getting on, in one line: why it failed, or while it is being
+// proved, what the health check last heard and which containers are in trouble.
+// A failure's reason names them already.
+function sayingOf(instance) {
+  if (!instance) return "";
+  if (instance.error || instance.status === "healthy") return instance.error || instance.health || "";
+  const wrong = (instance.containers || []).filter((one) => one.trouble).map((one) => `${one.service} ${one.trouble}`);
+  return [instance.health, wrong.join("; ")].filter(Boolean).join(". ");
 }
 
 // The runs that have been answered and have not moved yet, so the buttons do not
@@ -470,7 +480,7 @@ function liveRun(run) {
       : current
         ? `Machine ${instances.indexOf(current) + 1} of ${count.all}: ${current.node_name}, ${instanceWord[current.status]}.`
         : `${count.healthy} of ${count.all} healthy.`);
-    fill(row, "error", current?.health || "");
+    fill(row, "error", sayingOf(current));
   }
 
   // One segment per machine, in the order they are reached.
@@ -510,29 +520,103 @@ function liveRun(run) {
   });
   const host = qs("[data-instances]", row);
   host.hidden = !shown;
-  if (shown) host.append(...instances.map(instanceRow));
+  if (shown) host.append(...instances.map((instance) => instanceRow(run, instance)));
   return row;
 }
 
-function instanceRow(instance) {
+function instanceRow(run, instance) {
   const row = clone("instance");
   const key = `${instance.run_id}/${instance.node_id}`;
   row.dataset.row = `instance-${key}`;
   paint(qs("[data-dot]", row), colour[instance.status] || idle);
   fill(row, "name", instance.node_name);
   fill(row, "state", instanceWord[instance.status] || instance.status);
-  fill(row, "note", instance.error || instance.health);
-  const pane = qs("[data-output]", row);
-  pane.dataset.paneKey = `log-${key}`;
+  fill(row, "note", sayingOf(instance));
   if (instance.output) {
     const isOpen = open.logs.has(key);
-    act(row, "log", isOpen ? "Hide log" : "Log", () => { toggle(open.logs, key); renderAll(); });
-    pane.hidden = !isOpen;
-    // Through the ANSI renderer: `docker compose` and most application loggers
-    // colour their output, and printed raw it is escape codes.
-    if (isOpen) setOutput(pane, instance.output);
+    act(row, "log", isOpen ? "Hide logs" : "Logs", () => { toggle(open.logs, key); renderAll(); });
+    qs("[data-logs]", row).hidden = !isOpen;
+    if (isOpen) drawLogs(row, key, instance, containersOf(run, instance));
   }
   return row;
+}
+
+// Which log somebody asked to see on a machine: a container's name, or "" for
+// what docker printed. Until they have asked, it is the one worth reading.
+const chosenLog = new Map(); // `${runID}/${nodeID}` -> name
+
+function logToShow(key, instance, containers) {
+  const chosen = chosenLog.get(key);
+  if (chosen === "" || containers.some((one) => one.name === chosen)) return chosen;
+  if (instance.status === "healthy") return "";
+  const wrong = containers.find((one) => one.trouble);
+  if (wrong) return wrong.name;
+  // The deployed one is first. Before the health check there is nothing it is
+  // being asked, and what docker is doing is the news.
+  return instance.status === "deploying" ? "" : containers[0]?.name || "";
+}
+
+function drawLogs(row, key, instance, containers) {
+  const shown = logToShow(key, instance, containers);
+  const one = containers.find((other) => other.name === shown);
+  const twice = (service) => containers.filter((other) => other.service === service).length > 1;
+
+  const tabs = qs("[data-log-tabs]", row);
+  tabs.hidden = !containers.length;
+  const tab = (name, label, dot) => {
+    const button = clone("log-tab");
+    fill(button, "name", label);
+    button.setAttribute("aria-selected", String(name === shown));
+    const mark = qs("[data-dot]", button);
+    mark.hidden = !dot;
+    if (dot) paint(mark, dot);
+    button.onclick = () => { chosenLog.set(key, name); renderAll(); };
+    return button;
+  };
+  if (containers.length) {
+    tabs.append(tab("", "Deploy"), ...containers.map((other) => tab(other.name,
+      twice(other.service) ? other.name : other.service,
+      other.trouble ? colour.failed : other.state === "running" ? colour.healthy : idle)));
+  }
+
+  const state = qs("[data-log-state]", row);
+  state.hidden = !one;
+  if (one) {
+    state.textContent = `${one.name}: ${one.trouble || one.state}`;
+    state.toggleAttribute("data-wrong", Boolean(one.trouble));
+  }
+
+  const pane = qs("[data-output]", row);
+  pane.dataset.paneKey = `log-${key}/${shown}`;
+  // Through the ANSI renderer: `docker compose` and most application loggers
+  // colour their output, and printed raw it is escape codes.
+  setOutput(pane, one ? one.log ?? "Reading…" : instance.output);
+  if (one?.log === "") pane.textContent = "It has printed nothing.";
+}
+
+// What a finished run's containers printed. The history arrives without it, so
+// opening a row's logs is what reads it, once: a run that is over does not
+// change.
+const whole = new Map(); // runID -> run, or null while it is on its way
+
+function containersOf(run, instance) {
+  const listed = instance.containers || [];
+  if (activeStatus(run)) return listed.map((one) => ({ ...one, log: one.log || "" }));
+  if (!listed.length) return listed;
+  if (!whole.has(run.id)) {
+    whole.set(run.id, null);
+    request(`/api/deploy/runs/${run.id}`, { headers: adminHeaders() }).then((answer) => {
+      whole.set(run.id, answer);
+      renderAll();
+    }, (failure) => {
+      // Forgotten rather than kept, so the next tick asks again.
+      whole.delete(run.id);
+      status(failure.message);
+    });
+  }
+  const read = whole.get(run.id)?.instances.find((other) => other.node_id === instance.node_id);
+  if (!read) return listed.map(({ log, ...one }) => one);
+  return (read.containers || []).map((one) => ({ ...one, log: one.log || "" }));
 }
 
 async function answer(runID, decision) {
@@ -792,7 +876,7 @@ function renderHistory() {
       // Not beside the way back: deploying an old version again is that, under
       // another name.
       if (!back && !run.image_gone) act(row, "again", run.status === "healthy" ? "Deploy again" : "Retry", () => repeatRun(run));
-      qs("[data-instances]", row).append(...(run.instances || []).map(instanceRow));
+      qs("[data-instances]", row).append(...(run.instances || []).map((instance) => instanceRow(run, instance)));
     }
     return row;
   }));
@@ -932,6 +1016,7 @@ export function closeDeployStreams() {
   for (const source of streams.values()) source.close();
   streams.clear();
   live.clear();
+  whole.clear();
 }
 
 // ---------------------------------------------------------- the deploy wizard

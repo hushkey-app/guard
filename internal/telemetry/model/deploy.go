@@ -298,6 +298,26 @@ type DeployInstance struct {
 	// Output is what the machine said while it was being deployed to — the
 	// pull and the up, truncated like every other run's output.
 	Output string `json:"output,omitempty"`
+	// Containers is what the project's own containers said and did from the
+	// moment they were started until the health check settled, as last read.
+	// Output stops when `compose up` returns, which is exactly when an
+	// application that cannot start begins to say why.
+	Containers []DeployContainer `json:"containers,omitempty"`
+}
+
+// DeployContainer is one container of the project, as docker last described it.
+type DeployContainer struct {
+	Name    string `json:"name"`
+	Service string `json:"service"`
+	// State is docker's own word: running, restarting, exited, created.
+	State string `json:"state"`
+	// Trouble is what is wrong with it, in words, and empty when nothing is. It
+	// is decided once, where the reading is made, so the page, the failed row
+	// and the alert cannot describe one container three ways.
+	Trouble string `json:"trouble,omitempty"`
+	// Log is the last lines it printed, stdout and stderr together. The list of
+	// runs leaves it out: see Store.DeployRuns.
+	Log string `json:"log,omitempty"`
 }
 
 // Done reports that this machine is not going to change again in this run.
