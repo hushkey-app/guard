@@ -24,8 +24,10 @@ type Template struct {
 	Image       string `json:"image"`
 	Path        string `json:"path"`
 	ComposeYAML string `json:"compose_yaml"`
-	HealthPath  string `json:"health_path,omitempty"`
-	HealthPort  int    `json:"health_port,omitempty"`
+	// HealthURL is a full URL, asked as written, or a path asked of each
+	// machine's address. There is no port: a service on another port is a
+	// URL that says so.
+	HealthURL string `json:"health_url,omitempty"`
 	// SecretEnvID is the vault environment the vault-sourced variables are read
 	// from, at deploy time. One environment per template: a staging template
 	// cannot resolve a production value, which is the same rule a vault key

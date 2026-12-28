@@ -95,6 +95,12 @@ type DeployMember struct {
 	// template names, filled in when a group is read in the context of one.
 	CurrentTag  string `json:"current_tag,omitempty"`
 	LastGoodTag string `json:"last_known_good_tag,omitempty"`
+	// VPCAddress is what a template's {vpc} stands for on this machine in this
+	// group (Node.VPCAddress), filled in on the way out so the deploy review can
+	// show each machine the exact URL it will be checked at. Empty is none, and
+	// a deploy whose template says {vpc} is then refused before anything is
+	// touched. Read side only.
+	VPCAddress string `json:"vpc_address,omitempty"`
 }
 
 // DeployTemplate is a compose file and what it needs, at one version.
@@ -123,12 +129,16 @@ type DeployTemplate struct {
 	// written on every deploy, so a box rebuilt from nothing needs only the
 	// login.
 	ComposeYAML string `json:"compose_yaml"`
-	// HealthPath is what proves the deploy landed, and it belongs to the
+	// HealthURL is what proves the deploy landed, and it belongs to the
 	// application rather than to the machine — the box's own health path
-	// answers for whatever was there before. Empty falls back to the node's.
-	HealthPath string `json:"health_path,omitempty"`
-	// HealthPort is set where the service answers on a port the machine's
-	// address does not name. Zero keeps the address's own port.
+	// answers for whatever was there before. A full URL is asked as written;
+	// a path ("/health") hangs off each machine's address; empty falls back to
+	// the node's own path. Stored in the health_path column, whose name is
+	// kept because a backup matches columns by name.
+	HealthURL string `json:"health_url,omitempty"`
+	// HealthPort is only ever read: a template saved before the check took a
+	// URL named a port to put on the machine's address, and a rollback to
+	// that version is checked where it always was. Nothing writes one now.
 	HealthPort int `json:"health_port,omitempty"`
 	// SecretEnvID is the vault environment the secret variables are read from.
 	// One environment per template, so a staging template cannot resolve a
@@ -694,7 +704,7 @@ func (t DeployTemplate) Validate() error {
 				". The service is what the file calls the container, not what the template is called")
 		}
 	}
-	if err := ValidateHealthPath(t.HealthPath); err != nil {
+	if err := ValidateHealthURL(t.HealthURL); err != nil {
 		return err
 	}
 	if t.HealthPort < 0 || t.HealthPort > 65535 {
@@ -776,15 +786,86 @@ func EnvFor(tag string, vars []NodeEnvVar) string {
 	return RenderEnvVars(all)
 }
 
+// HealthVPC stands for each machine's address on its private network, in a
+// template's health URL: http://{vpc}:9000/health. It is filled in per machine
+// when a deploy runs (Node.VPCAddress), which is what lets one template prove a
+// group of several machines one by one — and survive a machine rebuilt with a
+// new address, which a typed IP would not.
+const HealthVPC = "{vpc}"
+
+// vpcStandIn is what {vpc} is swapped for while the rest of the URL is checked:
+// a name that can never resolve, so nothing could ever be asked of it.
+const vpcStandIn = "vpc.invalid"
+
+// ChecksVPC says whether this template's health check is asked of each
+// machine's private-network address.
+func (t DeployTemplate) ChecksVPC() bool {
+	return strings.Contains(t.HealthURL, HealthVPC)
+}
+
+// ValidateHealthURL takes the spellings a template's health check has: a full
+// http(s) URL, asked as written; the same with {vpc} as its host, asked of each
+// machine's private-network address; or a path that hangs off each machine's
+// address. Anything else — a bare host, a relative "health" — would be read as
+// one and meant as another.
+func ValidateHealthURL(raw string) error {
+	raw = strings.TrimSpace(raw)
+	if strings.ContainsAny(raw, "{}") {
+		// {vpc} is the one placeholder, and only as the whole host: anywhere
+		// else it would be a literal brace sent to somebody's server.
+		swapped := strings.Replace(raw, HealthVPC, vpcStandIn, 1)
+		parsed, err := url.Parse(swapped)
+		if strings.ContainsAny(swapped, "{}") || err != nil || parsed.Hostname() != vpcStandIn {
+			return errors.New("{vpc} is the one placeholder a health URL takes, and it is the whole host, like http://{vpc}:9000/health")
+		}
+		raw = swapped
+	}
+	if raw == "" || strings.HasPrefix(raw, "/") {
+		return ValidateHealthPath(raw)
+	}
+	if !IsAbsoluteHealthURL(raw) {
+		return errors.New("the health check is a full URL, like http://10.0.0.5:9000/health, or a path, like /health")
+	}
+	if err := ValidateNodeURL(raw); err != nil {
+		return fmt.Errorf("health check: %w", err)
+	}
+	if parsed, _ := url.Parse(raw); parsed.User != nil {
+		return errors.New("the health check URL cannot carry a login: guard asks it unauthenticated")
+	}
+	return nil
+}
+
+// IsAbsoluteHealthURL says whether a template's health check names its own
+// host, and so is asked as written rather than of each machine's address.
+func IsAbsoluteHealthURL(raw string) bool {
+	raw = strings.ToLower(strings.TrimSpace(raw))
+	return strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://")
+}
+
 // ProbeURL is where this template's health check is aimed on one machine.
 //
-// The application's path over the machine's address, because those are two
+// The application's check rather than the machine's, because those are two
 // different questions: the node's own health path answers for whatever the box
 // was already running, and a deploy has to be proved by the thing it deployed.
-// A port is set where the service answers on one the address does not name.
-// Empty means there is nothing to check, which a gated deploy treats as a
-// failure rather than as a pass.
-func (t DeployTemplate) ProbeURL(n Node) string {
+// {vpc} is replaced by vpc, the machine's private-network address, which the
+// caller reads (Node.VPCAddress) because only the caller knows the group's
+// network. A full URL is asked exactly as written — a machine needs no address
+// for it. A path is put on the machine's address. Empty means there is nothing
+// to check, which a gated deploy treats as a failure rather than as a pass.
+func (t DeployTemplate) ProbeURL(n Node, vpc string) string {
+	target := strings.TrimSpace(t.HealthURL)
+	if strings.Contains(target, HealthVPC) {
+		if vpc == "" {
+			return ""
+		}
+		if strings.Contains(vpc, ":") {
+			vpc = "[" + vpc + "]"
+		}
+		return strings.Replace(target, HealthVPC, vpc, 1)
+	}
+	if IsAbsoluteHealthURL(target) {
+		return target
+	}
 	base := strings.TrimSpace(n.Domain)
 	if base == "" {
 		base = strings.TrimSpace(n.InternalURL)
@@ -806,7 +887,7 @@ func (t DeployTemplate) ProbeURL(n Node) string {
 		parsed.Path = ""
 		base = parsed.String()
 	}
-	path := strings.TrimSpace(t.HealthPath)
+	path := strings.TrimSpace(t.HealthURL)
 	if path == "" {
 		path = strings.TrimSpace(n.HealthPath)
 	}

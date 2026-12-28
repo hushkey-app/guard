@@ -698,6 +698,41 @@ func (n Node) ProbeURL() string {
 	return strings.TrimRight(base, "/") + path
 }
 
+// VPCAddress is the address a deploy template's {vpc} stands for on this
+// machine, private network first: its address on the given network (the deploy
+// group's, when the group is one), then the first private network it holds an
+// address on, then a private address the provider names without a network, and
+// only then the host of the internal address somebody typed on the machine —
+// which is how a box no cloud account knows about says the same thing. Never
+// the public address: a port meant for the private network is a different
+// question asked there. Empty is none.
+//
+// Cloud has to be attached for the first three; without it only the typed one
+// can answer.
+func (n Node) VPCAddress(network string) string {
+	if n.Cloud != nil {
+		for _, attached := range n.Cloud.Networks {
+			if network != "" && attached.ID == network && attached.IP != "" {
+				return attached.IP
+			}
+		}
+		for _, attached := range n.Cloud.Networks {
+			if attached.IP != "" {
+				return attached.IP
+			}
+		}
+		if n.Cloud.PrivateIP != "" {
+			return n.Cloud.PrivateIP
+		}
+	}
+	if internal := strings.TrimSpace(n.InternalURL); internal != "" {
+		if parsed, err := url.Parse(internal); err == nil {
+			return parsed.Hostname()
+		}
+	}
+	return ""
+}
+
 // ValidateHealthPath keeps the path a path. It is concatenated onto an address
 // somebody else typed, so a value carrying a scheme or a host would quietly
 // repoint the probe at another machine.

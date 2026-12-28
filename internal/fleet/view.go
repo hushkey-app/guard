@@ -101,6 +101,22 @@ func (r *reading) firewall(id string) *model.NodeFirewall {
 	return out
 }
 
+// Settled is Cloud for a caller about to act on the answer rather than draw
+// it. An account that has never answered is waited for, the way the networks
+// sheet waits, so a deploy pressed a moment after a restart is not refused for
+// guard not having looked yet.
+func (r *Reader) Settled(ctx context.Context, node model.Node) *model.NodeCloud {
+	if r == nil || !node.Linked() {
+		return nil
+	}
+	if accounts, err := r.accounts(); err == nil {
+		if account, ok := accounts[node.ProviderAccountID]; ok {
+			r.settle(ctx, map[int64]model.ProviderAccount{node.ProviderAccountID: account})
+		}
+	}
+	return r.Cloud(node)
+}
+
 // Attach fills in Cloud on each of these machines, and says somebody is
 // looking.
 func (r *Reader) Attach(nodes []model.Node) {

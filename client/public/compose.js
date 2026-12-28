@@ -67,6 +67,63 @@ export function composeProblem(compose) {
   return "";
 }
 
+// The port a service is published on, on the machine — what a health check
+// from outside the box has to ask, and what the template wizard fills in after
+// {vpc}. The first mapping with a fixed host port that is not bound to
+// loopback; "" when there is none, because a container port on its own is
+// published on whatever port docker picks, and a guess there is a check that
+// fails for a reason nobody can see.
+export function publishedPort(compose, service = taggedService(compose)) {
+  if (!service) return "";
+  let inside = false;
+  let indent = -1;
+  let current = "";
+  let ports = -1;
+  for (const line of (compose || "").split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const width = line.length - line.replace(/^[ \t]+/, "").length;
+    if (width === 0) {
+      inside = trimmed.startsWith("services:");
+      indent = -1;
+      current = "";
+      ports = -1;
+      continue;
+    }
+    if (!inside) continue;
+    if (indent === -1) indent = width;
+    if (width === indent) {
+      current = trimmed.includes(":") ? trimmed.slice(0, trimmed.indexOf(":")).trim() : "";
+      ports = -1;
+      continue;
+    }
+    if (current !== service) continue;
+    // A list may sit at the key's own indent, so only a key at that depth or
+    // shallower ends it.
+    if (ports >= 0 && width <= ports && !trimmed.startsWith("-")) ports = -1;
+    if (/^ports:\s*$/.test(trimmed)) {
+      ports = width;
+      continue;
+    }
+    if (ports < 0) continue;
+    const published = /^(?:-\s*)?published:\s*["']?(\d+)["']?\s*$/.exec(trimmed);
+    if (published) return published[1];
+    const short = /^-\s*["']?([^"'\s#]+)["']?\s*(#.*)?$/.exec(trimmed);
+    const port = short ? hostPort(short[1]) : "";
+    if (port) return port;
+  }
+  return "";
+}
+
+// The host half of a short-syntax mapping: "9000:8000", "0.0.0.0:9000:8000/tcp".
+function hostPort(mapping) {
+  const parts = mapping.replace(/\/(tcp|udp)$/, "").split(":");
+  if (parts.length < 2 || parts.length > 3) return "";
+  if (parts.length === 3 && /^(127\.|localhost$|\[?::1\]?$)/.test(parts[0])) return "";
+  const host = parts[parts.length - 2];
+  return /^\d+$/.test(host) ? host : "";
+}
+
 // A template's name as the directory guard writes to.
 export function slug(name) {
   return (name || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");

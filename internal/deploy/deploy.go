@@ -103,6 +103,13 @@ type Prober interface {
 	Check(ctx context.Context, target string) model.Check
 }
 
+// Clouds is what the provider says about a machine — for a deploy, the address
+// a template's {vpc} stands for. The fleet reader is one. Optional: without it
+// {vpc} is only ever the private address typed on the machine.
+type Clouds interface {
+	Settled(ctx context.Context, node model.Node) *model.NodeCloud
+}
+
 // Timeout is one machine's whole deploy over SSH: writing two files, pulling an
 // image and recreating a container.
 //
@@ -130,6 +137,7 @@ type Runner struct {
 	Store  Store
 	SSH    Executor
 	Probe  Prober
+	Clouds Clouds
 	Sender notify.Sender
 	Log    *slog.Logger
 
@@ -270,6 +278,17 @@ func (r *Runner) Start(request Request) (model.DeployRun, error) {
 	for _, member := range nodes {
 		if _, err := r.Store.DeployTarget(member.NodeID); err != nil {
 			return model.DeployRun{}, fmt.Errorf("%s: %w", member.Name, err)
+		}
+		// And somewhere to prove it. A machine {vpc} has no address for is
+		// found here rather than after the one before it was replaced.
+		if template.ChecksVPC() {
+			node, err := r.Store.Node(member.NodeID)
+			if err != nil {
+				return model.DeployRun{}, fmt.Errorf("%s: %w", member.Name, err)
+			}
+			if _, err := r.healthTarget(context.Background(), networkOf(group), template, node); err != nil {
+				return model.DeployRun{}, err
+			}
 		}
 		state, err := r.Store.DeployStateFor(member.NodeID, template.ServiceName)
 		if err != nil {
@@ -746,7 +765,22 @@ func (r *Runner) deployOne(ctx context.Context, run model.DeployRun, template mo
 	if err != nil {
 		return r.fail(instance, err.Error())
 	}
-	passed, summary := r.gate(ctx, template.ProbeURL(node))
+	network := ""
+	if template.ChecksVPC() {
+		if group, err := r.Store.DeployGroup(run.GroupID); err == nil {
+			network = networkOf(group)
+		}
+	}
+	target, err := r.healthTarget(ctx, network, template, node)
+	if err != nil {
+		return r.fail(instance, err.Error())
+	}
+	passed, summary := r.gate(ctx, target)
+	// Where it was asked goes with the answer: "connection refused" is half a
+	// sentence until it says of what.
+	if target != "" {
+		summary = target + ": " + summary
+	}
 	instance.Health = summary
 	if !passed {
 		return r.fail(instance, summary)
@@ -763,6 +797,35 @@ func (r *Runner) deployOne(ctx context.Context, run model.DeployRun, template mo
 	return true
 }
 
+// healthTarget is where one machine's deploy is proved. For a template whose
+// check says {vpc}, the machine's address on the group's private network, read
+// from the provider and waited for if guard has not looked yet; otherwise the
+// template's own URL, or its path on the machine's address.
+func (r *Runner) healthTarget(ctx context.Context, network string, template model.DeployTemplate, node model.Node) (string, error) {
+	if !template.ChecksVPC() {
+		return template.ProbeURL(node, ""), nil
+	}
+	if r.Clouds != nil {
+		node.Cloud = r.Clouds.Settled(ctx, node)
+	}
+	address := node.VPCAddress(network)
+	if address == "" {
+		return "", fmt.Errorf("%s has no private-network address guard can see, and the template's health check asks %s: "+
+			"link the machine to its cloud account, or put a full URL in the template — the load balancer's or the app's, "+
+			"which is the one for a deploy that goes to every machine at once",
+			node.Name, model.HealthVPC)
+	}
+	return template.ProbeURL(node, address), nil
+}
+
+// networkOf is the private network a group is made of, or nothing.
+func networkOf(group model.DeployGroup) string {
+	if group.VPC == nil {
+		return ""
+	}
+	return group.VPC.ID
+}
+
 // gate is what "healthy" means, and the whole of it.
 //
 // Three consecutive passes, five seconds apart, inside two minutes. Consecutive
@@ -773,7 +836,7 @@ func (r *Runner) gate(ctx context.Context, target string) (bool, string) {
 	if target == "" {
 		// A machine guard has no address for cannot be proved, and a deploy
 		// that treated "cannot check" as "passed" would be a gate in name only.
-		return false, "there is no address to check this service on: give the machine an address, or the template a health path and port"
+		return false, "there is nowhere to check this service: give the template a full health URL, or the machine an address its health path can hang off"
 	}
 	started := time.Now()
 	deadline := started.Add(r.deadline)

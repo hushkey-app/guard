@@ -165,11 +165,13 @@ type fakeProbe struct {
 	mu      sync.Mutex
 	answers []bool
 	seen    int
+	targets []string
 }
 
-func (p *fakeProbe) Check(context.Context, string) model.Check {
+func (p *fakeProbe) Check(_ context.Context, target string) model.Check {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.targets = append(p.targets, target)
 	ok := false
 	if len(p.answers) > 0 {
 		if p.seen < len(p.answers) {
@@ -188,12 +190,30 @@ func (p *fakeProbe) checks() int {
 	return p.seen
 }
 
+// asked is every address the gate checked, in order, once each.
+func (p *fakeProbe) asked() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var out []string
+	for _, target := range p.targets {
+		if len(out) == 0 || out[len(out)-1] != target {
+			out = append(out, target)
+		}
+	}
+	return out
+}
+
+// fakeClouds is what the provider says about each machine, by id.
+type fakeClouds map[int64]*model.NodeCloud
+
+func (c fakeClouds) Settled(_ context.Context, node model.Node) *model.NodeCloud { return c[node.ID] }
+
 func harness(t *testing.T, machines int) (*Runner, *fakeStore, *fakeSSH, *fakeProbe) {
 	t.Helper()
 	store := newStore()
 	store.template = model.DeployTemplate{
 		ID: 1, Version: 1, Name: "pack", ServiceName: "app", Image: "r/app",
-		Path: "/srv/pack", ComposeYAML: "services: {}", HealthPath: "/health",
+		Path: "/srv/pack", ComposeYAML: "services: {}", HealthURL: "/health",
 	}
 	for i := 1; i <= machines; i++ {
 		id := int64(i)
@@ -470,7 +490,7 @@ func TestAMachineWithNoAddressCannotPassAGate(t *testing.T) {
 	if ok {
 		t.Fatal("a machine with nowhere to check passed its health gate")
 	}
-	if !strings.Contains(summary, "no address") {
+	if !strings.Contains(summary, "health URL") {
 		t.Fatalf("said %q", summary)
 	}
 }
@@ -506,15 +526,104 @@ func TestTheEnvLeadsWithTheTag(t *testing.T) {
 
 func TestTheHealthTargetIsTheApplicationsNotTheMachines(t *testing.T) {
 	node := model.Node{Domain: "http://10.0.0.1:8000", HealthPath: "/whatever-was-here-before"}
-	template := model.DeployTemplate{HealthPath: "/health", HealthPort: 9000}
-	if got := template.ProbeURL(node); got != "http://10.0.0.1:9000/health" {
+	// A full URL is asked as written: the address the machine carries is not
+	// where this service answers, or it would not have been typed.
+	template := model.DeployTemplate{HealthURL: "http://10.1.96.3:9000/health"}
+	if got := template.ProbeURL(node, ""); got != "http://10.1.96.3:9000/health" {
 		t.Fatalf("aimed at %q", got)
 	}
-	// With no path of its own it falls back to the machine's, which is the
+	// And it needs no address at all, which is the machine declared without
+	// one — the case a path and a port could never reach.
+	if got := template.ProbeURL(model.Node{}, ""); got != "http://10.1.96.3:9000/health" {
+		t.Fatalf("a machine with no address was aimed at %q", got)
+	}
+	// A path still hangs off the machine's address.
+	template = model.DeployTemplate{HealthURL: "/health"}
+	if got := template.ProbeURL(node, ""); got != "http://10.0.0.1:8000/health" {
+		t.Fatalf("aimed at %q", got)
+	}
+	// A version saved with a port is checked where it always was, so a
+	// rollback to it is proved the way it was proved then.
+	template = model.DeployTemplate{HealthURL: "/health", HealthPort: 9000}
+	if got := template.ProbeURL(node, ""); got != "http://10.0.0.1:9000/health" {
+		t.Fatalf("aimed at %q", got)
+	}
+	// With no check of its own it falls back to the machine's, which is the
 	// ordinary case: one service on the box, already being watched.
 	template = model.DeployTemplate{}
-	if got := template.ProbeURL(node); got != "http://10.0.0.1:8000/whatever-was-here-before" {
+	if got := template.ProbeURL(node, ""); got != "http://10.0.0.1:8000/whatever-was-here-before" {
 		t.Fatalf("aimed at %q", got)
+	}
+}
+
+func TestAVPCHealthCheckIsAskedOfEachMachinesOwnAddress(t *testing.T) {
+	runner, store, _, probe := harness(t, 2)
+	store.template.HealthURL = "http://{vpc}:9000/health"
+	store.group.VPC = &model.DeployVPC{AccountID: 1, ID: "vpc-uat", Name: "uat"}
+	// The first machine is on two networks: the group's is the one asked.
+	runner.Clouds = fakeClouds{
+		1: {Networks: []model.NodeNetwork{{ID: "vpc-other", IP: "10.9.0.1"}, {ID: "vpc-uat", IP: "10.1.96.3"}}},
+		2: {Networks: []model.NodeNetwork{{ID: "vpc-uat", IP: "10.1.96.4"}}},
+	}
+	run, err := runner.Start(Request{GroupID: 1, TemplateID: 1, Tag: "v2", Mode: model.ModeSequential})
+	if err != nil {
+		t.Fatal(err)
+	}
+	finished := settle(t, store, run.ID, model.RunHealthy)
+	want := []string{"http://10.1.96.3:9000/health", "http://10.1.96.4:9000/health"}
+	if got := probe.asked(); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("asked %v, want %v", got, want)
+	}
+	// And the row says where, so the history answers "checked what".
+	for at, instance := range finished.Instances {
+		if !strings.HasPrefix(instance.Health, want[at]+": ") {
+			t.Fatalf("%s says %q", instance.NodeName, instance.Health)
+		}
+	}
+}
+
+func TestAVPCHealthCheckWithNowhereToAskTouchesNothing(t *testing.T) {
+	runner, store, ssh, _ := harness(t, 2)
+	store.template.HealthURL = "http://{vpc}:9000/health"
+	// The second machine is on no private network guard can see, and has no
+	// private address typed on it either.
+	runner.Clouds = fakeClouds{1: {Networks: []model.NodeNetwork{{ID: "vpc-uat", IP: "10.1.96.3"}}}}
+	_, err := runner.Start(Request{GroupID: 1, TemplateID: 1, Tag: "v2", Mode: model.ModeSequential})
+	if err == nil || !strings.Contains(err.Error(), name(2)) || !strings.Contains(err.Error(), model.HealthVPC) {
+		t.Fatalf("started, or said %v", err)
+	}
+	// Refused at the press: the first machine was not replaced on the way to
+	// finding out the second could never be proved.
+	if ssh.count() != 0 {
+		t.Fatalf("%d commands ran", ssh.count())
+	}
+	if busy := runner.Deploying(); len(busy) != 0 {
+		t.Fatalf("a refused deploy still holds %v", busy)
+	}
+	// A private address typed on the machine is the fallback, so a box no cloud
+	// account knows about can still answer.
+	node := store.nodes[2]
+	node.InternalURL = "http://10.1.96.9:8000"
+	store.nodes[2] = node
+	run, err := runner.Start(Request{GroupID: 1, TemplateID: 1, Tag: "v2", Mode: model.ModeSequential})
+	if err != nil {
+		t.Fatalf("refused with a typed private address: %v", err)
+	}
+	settle(t, store, run.ID, model.RunHealthy)
+}
+
+func TestTheHealthCheckIsAURLOrAPath(t *testing.T) {
+	for _, ok := range []string{"", "/health", "http://10.1.96.3:9000/health", "https://uat.example.com/api/health?deep=1"} {
+		if err := model.ValidateHealthURL(ok); err != nil {
+			t.Errorf("%q refused: %v", ok, err)
+		}
+	}
+	// A bare host reads as a path to one person and a host to another; a
+	// login in the URL would be stored in the clear and sent to whoever answers.
+	for _, bad := range []string{"health", "10.1.96.3:9000/health", "ftp://x/health", "http:///health", "http://user:pw@x/health", "/a b"} {
+		if err := model.ValidateHealthURL(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
 	}
 }
 

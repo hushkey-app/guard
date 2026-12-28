@@ -323,14 +323,19 @@ templ TemplateWizard() {
 			<ul data-template-reads aria-live="polite" class="divide-y divide-border rounded-lg border border-border text-sm"></ul>
 		}
 		@WizardPanel(1, "space-y-5") {
-			<div class="grid gap-5 sm:grid-cols-[minmax(0,1fr)_10rem]">
-				@Labelled("template-health", "Health path", "Empty uses the machine's own, which answers for whatever was there before.") {
-					@input.Input(input.Props{ID: "template-health", Placeholder: "/health", Class: "font-mono", Attributes: templ.Attributes{"data-template-field": "health_path", "data-wizard-focus": true, "spellcheck": "false", "autocomplete": "off"}})
-				}
-				@Labelled("template-port", "Port", "Only if it is not the one in the machine's address.") {
-					@input.Input(input.Props{ID: "template-port", Type: "number", Placeholder: "same", Attributes: templ.Attributes{"data-template-field": "health_port", "min": "1", "max": "65535", "data-invalid": "A port is between 1 and 65535."}})
-				}
-			</div>
+			<!-- One box, three spellings. {vpc} is filled in per machine at the
+			     deploy, so a sequential deploy proves each machine on its own
+			     address before the next — the gate is the only thing it is for. A
+			     URL naming a host is asked as written: the load balancer or the
+			     app, for an app deployed all at once, where nothing gates. A path
+			     hangs off each machine's address. A new template starts on {vpc},
+			     with the port the compose file publishes (deploys.js,
+			     suggestHealth), because sequential is the default. -->
+			@Labelled("template-health", "Health URL", "{vpc} is filled in with each machine's private-network address when you deploy, which is what lets a one-at-a-time deploy prove each machine before touching the next. For an app deployed all at once, put the load balancer's or the app's own URL instead: a URL naming its own host is asked as written. A path like /health hangs off each machine's address; empty uses the machine's own check.") {
+				@input.Input(input.Props{ID: "template-health", Placeholder: "http://{vpc}:9000/health", Class: "font-mono", Attributes: templ.Attributes{"data-template-field": "health_url", "data-wizard-focus": true, "spellcheck": "false", "autocomplete": "off", "autocapitalize": "off", "inputmode": "url"}})
+			}
+			<p data-template-health-from hidden class="text-[.8125rem] leading-[1.125rem] text-muted-foreground"></p>
+			<p data-template-port-note hidden class="rounded-lg bg-wait-bg px-4 py-3 text-sm text-wait-text"></p>
 			<p class="text-sm text-muted-foreground">Guard asks every five seconds. Three good answers in a row and the machine is done; two minutes without them and the deploy has failed there.</p>
 		}
 		@WizardPanel(2, "space-y-5") {
@@ -679,6 +684,9 @@ templ wizardRowTemplates() {
 				@ui.Icon("chevron", "size-3.5 -rotate-90 text-faint-foreground")
 				<span data-to class="text-nav-current-foreground"></span>
 			</span>
+			<!-- Where this machine is proved, when the template's check says
+			     {vpc} and so differs machine to machine. Lined up under the name. -->
+			<span data-probe hidden class="basis-full min-w-0 font-mono text-xs text-muted-foreground wrap-anywhere" style="padding-left: 1.75rem"></span>
 		</li>
 	</template>
 	<template data-tpl="review-row">
