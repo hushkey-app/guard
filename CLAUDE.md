@@ -337,6 +337,11 @@ two pages reading the machine list read the same list.
 - `ensure(key, load, render)` draws what is known, then confirms it. `render`
   is told which of the two it is drawing, so a page can say "from your last
   visit" rather than quietly showing minute-old numbers.
+- **A key that changes with what somebody chose needs a place**: `ensure(key, load,
+  render, "secrets.values")`. What is on screen is remembered by place, so going
+  back to an environment or a window draws it again, and a late answer for the one
+  that was left is not drawn. A page that empties the place itself says
+  `cleared(place)`.
 - `set(key, value)` publishes, so a save that answers with the new row corrects
   every page holding it without a round trip. `subscribe` is the read side.
 - Mirrored to `sessionStorage` for **cold** loads only — a reload or a new tab,

@@ -91,6 +91,10 @@ function render() {
   const sections = [];
   for (const account of answered) {
     const mine = rows.filter((row) => row.account.id === account.account.id);
+    // An account with nothing in it is not on this page: a heading over no rows is
+    // a line to read past. One that could not be read keeps its heading, because
+    // that is not the same as being empty.
+    if (!mine.length && !account.error) continue;
     sections.push(accountHeading(account.account, mine.length, account.error));
     if (!mine.length) continue;
     const list = el("div", "divide-y divide-border overflow-hidden rounded-xl border border-border");

@@ -376,6 +376,10 @@ a health check costs a request on a connection that was already open — a minut
 against three seconds. **↻** on the card samples now instead of waiting. Samples
 are kept for a day, like the checks.
 
+The number is under **Manage**, in the machine's SSH section, and it saves itself
+when it changes: 10 to 3600 seconds, or 0 for off. A locked machine takes it too,
+because it decides how often guard looks and not what it can run.
+
 Nothing is sampled unless a machine has a stored login, so this costs nothing
 on a machine guard only watches from outside. If you want longer history or
 finer detail than this, the other route is an OpenTelemetry Collector with the

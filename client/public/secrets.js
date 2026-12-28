@@ -19,7 +19,7 @@
 //     one press at a time, or all at once by somebody who meant to.
 
 import { adminHeaders, el, qs, qsa, relativeTime, request } from "./core.js";
-import { ensure, forget } from "./store.js";
+import { cleared, ensure, forget } from "./store.js";
 import { ask } from "./cluster.js";
 import { openSheet } from "./sheet.js";
 import { askText, closeWizard, openWizard, submitLabel, wizard } from "./wizard.js";
@@ -56,6 +56,7 @@ async function loadEnvs() {
   if (!space) {
     envs = [];
     current = 0;
+    cleared("secrets.envs");
     renderEnvs();
     return;
   }
@@ -65,7 +66,10 @@ async function loadEnvs() {
       envs = answer || [];
       if (!envs.some((env) => env.id === current)) current = envs[0]?.id || 0;
       renderEnvs();
-    });
+      // Now, rather than once this list has been confirmed: the heading has just
+      // changed, and the rows under it are still the last environment's.
+      if (!rowsAreCurrent()) loadValues().catch((failure) => status(failure.message));
+    }, "secrets.envs");
 }
 
 // status is the line over the page. `quiet` is for something that went right: in
@@ -238,18 +242,29 @@ async function reload() {
 // The pairs
 // ---------------------------------------------------------------------------
 
+const rowsAreCurrent = () => qs("[data-secret-rows]")?.dataset.env === String(current);
+
 async function loadValues() {
-  if (!current) {
+  // Left while this was being got ready: there is nothing here to draw into, and
+  // the store would remember it as drawn.
+  if (!qs("[data-secret-rows]")) return;
+  // Another environment's rows go at once. Save writes into the one that is open,
+  // so rows left up until the answer lands are one press from the wrong place.
+  if (!rowsAreCurrent()) {
     secrets = [];
+    cleared("secrets.values");
     renderSecrets();
-    return;
+    // Not known to be empty yet.
+    const empty = qs("[data-secret-empty]");
+    if (empty) empty.hidden = true;
   }
+  if (!current) return;
   await ensure(`secrets.values.${current}`,
     () => request(`/api/secrets/values?env=${current}`, { headers: adminHeaders() }),
     (answer) => {
       secrets = answer || [];
       renderSecrets();
-    });
+    }, "secrets.values");
 }
 
 function renderSecrets() {
@@ -773,6 +788,7 @@ async function afterCompareWrite(message) {
 // ---------------------------------------------------------------------------
 
 async function loadKeys() {
+  if (!qs("[data-secret-keys]")) return;
   await ensure("secrets.keys", () => request("/api/secrets/keys", { headers: adminHeaders() }), (answer) => {
     keys = answer || [];
     renderKeys();
@@ -916,7 +932,7 @@ document.addEventListener("click", (event) => {
       // was open, not about the one being opened.
       shown.clear();
       renderEnvs();
-      loadValues();
+      loadValues().catch((failure) => status(failure.message));
     }
     return;
   }
@@ -1033,9 +1049,10 @@ document.addEventListener("change", (event) => {
   const picker = event.target.closest("[data-secret-workspaces]");
   if (!picker) return;
   space = Number(picker.value);
-  current = 0;
   shown.clear();
   renderWorkspaces();
+  // The environment stays the one on screen until this application's are known,
+  // which is what opens the first of them.
   loadEnvs().then(() => Promise.all([loadValues(), loadKeys()])).catch((failure) => status(failure.message));
 });
 

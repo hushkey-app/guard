@@ -15,7 +15,7 @@ import { adminHeaders, el, muted, number, qs, qsa, relativeTime, request, text }
 import { draw } from "./charts.js";
 import { ask } from "./cluster.js";
 import { sheetOpen } from "./sheet.js";
-import { ensure, forget, freshness, get, set } from "./store.js";
+import { cleared, ensure, forget, freshness, get, set } from "./store.js";
 
 // The window the strip and the grid are read over. Held here rather than read
 // off the select, because the markup's default is a default — once somebody
@@ -642,6 +642,9 @@ async function refreshActions() {
   }
 }
 
+// Every window is drawn into the one strip and grid, whichever its key is.
+const WINDOW = "analytics.window";
+
 async function refreshWindow() {
   if (!qs("[data-analytics-grid]")) return;
   // The window this request is for, pinned before it leaves. The store
@@ -657,7 +660,7 @@ async function refreshWindow() {
       paths = answer.paths || [];
       pathsStale = stale;
       renderGrid();
-    });
+    }, WINDOW);
     // The remembered rows turned out to be the live ones, so ensure drew
     // nothing the second time — and "Refreshing…" would sit there having
     // already finished. Cleared here, which is the only place that knows.
@@ -672,6 +675,7 @@ async function refreshWindow() {
     // and the reader has no way to tell which.
     renderStrip(null);
     paths = null;
+    cleared(WINDOW);
     say(failure.message);
   }
 }

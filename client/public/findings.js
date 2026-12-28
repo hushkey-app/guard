@@ -6,7 +6,7 @@
 // ones that lead there.
 
 import { el, qs, qsa, request } from "./core.js";
-import { ensure } from "./store.js";
+import { cleared, ensure } from "./store.js";
 
 const rangeKey = "guard.findings.range";
 const spoken = { "15m": "15 minutes", "1h": "hour", "6h": "6 hours", "24h": "day" };
@@ -27,9 +27,9 @@ export async function refreshFindings(now = false) {
   if (!now && Date.now() - (readAt.get(window) || 0) < pace) return;
   readAt.set(window, Date.now());
   try {
-    // One key per place as well as per window: what is on screen is remembered by
-    // key, and the two draw differently.
-    await ensure(`findings.${card ? "card" : strip.dataset.findingStrip}.${window}`, () => request(`/api/findings?range=${window}`), card ? drawCard : drawStrip);
+    // One key per place as well as per window, because the two draw differently.
+    const place = `findings.${card ? "card" : strip.dataset.findingStrip}`;
+    await ensure(`${place}.${window}`, () => request(`/api/findings?range=${window}`), card ? drawCard : drawStrip, place);
   } catch (failure) {
     if (card && !qs("[data-finding]", card)) card.replaceChildren(note(failure.message));
   }
@@ -73,5 +73,6 @@ document.addEventListener("change", (event) => {
   if (!event.target.matches("[data-findings-range]")) return;
   localStorage.setItem(rangeKey, event.target.value);
   for (const card of qsa("[data-findings]")) card.replaceChildren(note("Comparing…"));
+  cleared("findings.card");
   refreshFindings(true);
 });

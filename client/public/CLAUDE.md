@@ -32,6 +32,10 @@ is `askText`, one yes-or-no is `ask` in `cluster.js`. Never `prompt()` or
 `confirm()`. Bind by delegation on `document`: every dialog is in the outlet and is
 replaced by the next navigation.
 
+A list whose key depends on a choice (`secrets.values.${env}`) passes its place to
+`ensure` as the fourth argument, and rows that belong to the last choice go before
+the new ones arrive: their Save writes to whatever is open now.
+
 After a save, `forget(key)` before reading again: it also drops an answer that was
 already on its way, which would otherwise draw the row as it was.
 
