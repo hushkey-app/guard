@@ -406,6 +406,10 @@ func main() {
 	// machine is linked into it or somebody opens a page that shows one.
 	machines := fleet.New(apicloud.Client, store, func() { changes.Touch("cluster", "deploy") })
 	go machines.Run(proberCtx)
+	// The deploys read it too, once, before the first request can start one: a
+	// template whose health check says {vpc} is asked of each machine's address
+	// on its private network, and this is what knows that address.
+	deployer.Clouds = machines
 	apifleet.Use(machines)
 	// Whether a newer guard exists. Its own slow loop, and the only thing it
 	// can do about the answer is write a version into a file — installing is

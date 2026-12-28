@@ -13,6 +13,7 @@ package groups
 import (
 	"github.com/hushkey-app/guard/internal/telemetry/model"
 	"github.com/hushkey-app/guard/server/apis/fleet"
+	"github.com/hushkey-app/guard/server/apis/store"
 	"github.com/mirairoad/howl-go/core/api"
 )
 
@@ -46,10 +47,23 @@ func (g Group) Validate() error {
 // drawn is a group with the one thing about it only the account can answer:
 // whether the network it is made of still exists.
 func drawn(group model.DeployGroup) model.DeployGroup {
+	network := ""
 	if group.VPC != nil {
 		vpc := *group.VPC
 		vpc.Missing = fleet.Get().NetworkMissing(vpc.AccountID, vpc.ID)
 		group.VPC = &vpc
+		network = vpc.ID
+	}
+	// What a template's {vpc} would be on each machine here, by the same call
+	// the deploy makes — so the review shows the URL each one will actually be
+	// asked at, and a machine with none is seen before the press.
+	for at, member := range group.Nodes {
+		node, err := store.Get().Node(member.NodeID)
+		if err != nil {
+			continue
+		}
+		node.Cloud = fleet.Get().Cloud(node)
+		group.Nodes[at].VPCAddress = node.VPCAddress(network)
 	}
 	return group
 }

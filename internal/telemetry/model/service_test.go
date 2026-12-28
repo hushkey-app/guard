@@ -30,7 +30,7 @@ func TestTheServiceIsReadFromTheComposeFileNotTheTemplateName(t *testing.T) {
 		t.Fatalf("the tagged service is %q", got)
 	}
 	// And that is what a template called something else ends up with.
-	template := DeployTemplate{Name: "PACK-APP", ComposeYAML: packCompose, HealthPath: "/health"}
+	template := DeployTemplate{Name: "PACK-APP", ComposeYAML: packCompose, HealthURL: "/health"}
 	if err := template.Normalise(); err != nil {
 		t.Fatal(err)
 	}

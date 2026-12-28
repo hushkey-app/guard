@@ -2,7 +2,7 @@
 // the server that is about to read it (internal/telemetry/model/deploy_compose_test.go).
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { composeProblem, newestFirst, registryFor, slug, taggedImages, taggedService, undelivered, unsetVariables, validTag } from "./compose.js";
+import { composeProblem, newestFirst, publishedPort, registryFor, slug, taggedImages, taggedService, undelivered, unsetVariables, validTag } from "./compose.js";
 
 const cases = JSON.parse(await readFile(new URL("../../internal/telemetry/model/testdata/compose.json", import.meta.url), "utf8"));
 assert.ok(cases.length > 0);
@@ -40,3 +40,16 @@ assert.equal(registryFor("registry.example.com/acme-two/api", accounts).registry
 assert.deepEqual(registryFor("caddy", accounts).held, ["registry.example.com/acme"]);
 
 console.log("ok — compose.js reads a compose file the way the server does");
+
+// The port the health check is filled in with: the tagged service's, on the host.
+const published = (ports) => `services:\n  db:\n    image: postgres\n    ports:\n      - "5432:5432"\n  app:\n    image: r/app:\${TAG}\n${ports}  worker:\n    image: r/app:\${TAG}\n`;
+assert.equal(publishedPort(published(`    ports:\n      - "9000:8000"\n`)), "9000");
+assert.equal(publishedPort(published(`    ports:\n    - 0.0.0.0:9000:8000/tcp\n`)), "9000");
+assert.equal(publishedPort(published(`    ports:\n      - target: 8000\n        published: "9000"\n`)), "9000");
+// Loopback first is skipped: nothing outside the box can ask it.
+assert.equal(publishedPort(published(`    ports:\n      - "127.0.0.1:7000:8000"\n      - "9000:8000"\n`)), "9000");
+// A container port alone is published wherever docker likes, and the database's
+// port is not the application's.
+assert.equal(publishedPort(published(`    ports:\n      - "8000"\n`)), "");
+assert.equal(publishedPort(published(`    environment:\n      PORT: "9000"\n`)), "");
+assert.equal(publishedPort(published(`    ports:\n      - "\${PORT:-9000}:8000"\n`)), "");

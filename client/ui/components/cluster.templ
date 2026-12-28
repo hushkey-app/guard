@@ -1,9 +1,12 @@
 package components
 
 import (
+	"strconv"
+
 	"github.com/axadrn/shadcn-templ/v2/components/button"
 	"github.com/axadrn/shadcn-templ/v2/components/card"
 	"github.com/hushkey-app/guard/client/ui"
+	"github.com/hushkey-app/guard/internal/telemetry/model"
 )
 
 // ClusterList is the table of watched machines. Its rows are cloned from the
@@ -163,18 +166,28 @@ templ clusterDetail() {
 			     a timer: how it is doing. Slower than the health check by two
 			     orders of magnitude, because each sample is a fresh SSH
 			     handshake rather than a request on a connection already open. -->
-			<label class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-				Sample this machine every
-				<input
-					type="number"
-					data-node-field="stats_interval"
-					min="0"
-					max="3600"
-					class="cn-input h-8 w-16 px-1.5 text-center font-mono text-xs tabular-nums"
-				/>
-				seconds — CPU, memory, disk and the containers it is running.
-				<span class="opacity-70">0 turns it off; it needs a stored login.</span>
-			</label>
+			<!-- It saves itself when it changes, and answers on the line below.
+			     The arrows step by the shortest cadence there is, so one press
+			     from off lands on a value guard takes. -->
+			<div class="grid gap-1.5">
+				<label class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+					Sample this machine every
+					<input
+						type="number"
+						data-node-field="stats_interval"
+						min="0"
+						max={ strconv.Itoa(model.MaxStatsIntervalSeconds) }
+						step={ strconv.Itoa(model.MinStatsIntervalSeconds) }
+						class="cn-input h-8 w-16 px-1.5 text-center font-mono text-xs tabular-nums"
+					/>
+					seconds
+				</label>
+				<p class="text-xs text-muted-foreground">
+					CPU, memory, disk and the containers it is running. { strconv.Itoa(model.MinStatsIntervalSeconds) } to
+					{ strconv.Itoa(model.MaxStatsIntervalSeconds) }, or 0 to turn it off. It needs a stored login.
+				</p>
+				<p data-cadence-note role="status" class="text-xs text-muted-foreground empty:hidden"></p>
+			</div>
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<p data-node-fingerprint class="truncate font-mono text-xs text-muted-foreground empty:hidden"></p>
 				<div class="ml-auto flex flex-wrap items-center gap-2">

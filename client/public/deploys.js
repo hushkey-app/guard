@@ -26,7 +26,7 @@ import { attachEditor, paintYAML } from "./editor.js";
 import { lastToTouch, machinesToGoBack } from "./rollback.js";
 import { attachMenu, openSheet, sheetOpen } from "./sheet.js";
 import { closeWizard, goTo, openWizard, submitLabel, wizard } from "./wizard.js";
-import { composeProblem, newestFirst, registryFor, slug, taggedImages, taggedService, undelivered, unsetVariables, validTag } from "./compose.js";
+import { composeProblem, newestFirst, publishedPort, registryFor, slug, taggedImages, taggedService, undelivered, unsetVariables, validTag } from "./compose.js";
 
 let groups = [];
 let templates = [];
@@ -1137,9 +1137,56 @@ async function templateAt(id, version) {
   return contents.get(key);
 }
 
-const provedBy = (template) => (template?.health_path
-  ? `GET ${template.health_path}${template.health_port ? ` on :${template.health_port}` : ""}`
-  : `Each machine's own health path${template?.health_port ? `, on :${template.health_port}` : ""}`);
+// A template's health check is a full URL, asked as written; the same with
+// {vpc} for its host, asked of each machine's private-network address; or a
+// path asked of each machine's address. The port is only on versions saved
+// before any of that.
+const fullURL = (value) => /^https?:\/\//i.test(value || "");
+const VPC = "{vpc}";
+const perMachine = (value) => (value || "").includes(VPC);
+// The URL one machine is asked at, with {vpc} filled in the way the server
+// fills it (Node.VPCAddress, sent as vpc_address). Empty when it has none.
+const askedAt = (url, member) => {
+  if (!perMachine(url)) return url;
+  const address = member?.vpc_address || "";
+  return address ? url.replace(VPC, address.includes(":") ? `[${address}]` : address) : "";
+};
+const provedBy = (template) => {
+  const target = template?.health_url || "";
+  if (perMachine(target)) return `GET ${target}, ${VPC} being each machine's private-network address`;
+  if (fullURL(target)) return `GET ${target}`;
+  const port = template?.health_port ? `, on :${template.health_port}` : "";
+  return target ? `GET ${target} on each machine's address${port}` : `Each machine's own health path${port}`;
+};
+
+// The same two spellings the server takes, said before the step is left
+// rather than after the whole wizard is.
+function healthProblem(value) {
+  if (!value) return "";
+  if (/[{}]/.test(value)) {
+    // {vpc} is the one placeholder, and only as the whole host — the rule
+    // model.ValidateHealthURL keeps.
+    const swapped = value.replace(VPC, "vpc.invalid");
+    let host = "";
+    try {
+      host = new URL(swapped).hostname;
+    } catch {
+      host = "";
+    }
+    if (/[{}]/.test(swapped) || host !== "vpc.invalid") return `${VPC} is the whole host, like http://${VPC}:9000/health.`;
+    value = swapped;
+  }
+  if (value.startsWith("/")) return /[\s"'<>\\]|\/\//.test(value) ? "A path is plain, like /health." : "";
+  if (!fullURL(value)) return `A URL, like http://${VPC}:9000/health, or a path, like /health.`;
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return "That is not a URL guard can ask.";
+  }
+  if (parsed.username || parsed.password) return "Guard asks it without a login, so the URL cannot carry one.";
+  return "";
+}
 
 function reviewRow(term, value, change) {
   const row = clone("review-row");
@@ -1162,7 +1209,7 @@ async function renderReview() {
   const tag = tagOf();
   const parallel = modeOf() === "parallel";
 
-  qs("[data-deploy-plan]").replaceChildren(...nodes.map((node, index) => {
+  const planRows = (exact) => qs("[data-deploy-plan]")?.replaceChildren(...nodes.map((node, index) => {
     const row = clone("plan-row");
     const now = stateOf(node.node_id, template.service_name);
     // The versions are said only where they are what changes: a deploy of the
@@ -1176,27 +1223,47 @@ async function renderReview() {
     fill(row, "name", node.name);
     fill(row, "from", left || (now?.current_tag ? `${now.current_tag}${same ? ` v${now.current_version}` : ""}` : "nothing"));
     fill(row, "to", `${tag}${same ? ` v${plan.version}` : ""}`);
+    // Where this one is proved, when that differs machine to machine.
+    if (perMachine(exact?.health_url)) {
+      const probe = qs("[data-probe]", row);
+      probe.hidden = false;
+      probe.textContent = askedAt(exact.health_url, node) || `No private-network address guard can see, so ${VPC} has nowhere to ask`;
+    }
     return row;
   }));
 
   const left = (group.nodes || []).filter((node) => !plan.nodes.has(node.node_id)).map((node) => node.name);
   const hook = webhooks.find((other) => other.id === group.webhook_id);
-  const draw = (exact) => qs("[data-deploy-review]")?.replaceChildren(
-    reviewRow("Where", `${group.name}${left.length ? `, without ${list(left)}` : ""}`, () => goTo("deploy", 0)),
-    ...(isFresh(group) ? [reviewRow("Becomes", "A group that keeps up with this network, so next time it is one press")] : []),
-    reviewRow("Template", `${template.name} v${plan.version}`, () => goTo("deploy", 1)),
-    reviewRow("Image", `${template.image}:${tag}`),
-    reviewRow("How", parallel ? "All at once, with nothing gating between them" : "One at a time, health-gated", () => goTo("deploy", 2)),
-    reviewRow("Proved by", `${provedBy(exact)}, three times in a row`),
-    reviewRow("If it stops", parallel ? "It does not: a failure is recorded and gates nothing" : hook ? `Tells ${hook.name} and waits 30 minutes for an answer` : "Nobody is told. It waits 30 minutes in silence"),
-  );
+  const warning = qs("[data-deploy-warning]");
+  const draw = (exact) => {
+    planRows(exact);
+    qs("[data-deploy-review]")?.replaceChildren(
+      reviewRow("Where", `${group.name}${left.length ? `, without ${list(left)}` : ""}`, () => goTo("deploy", 0)),
+      ...(isFresh(group) ? [reviewRow("Becomes", "A group that keeps up with this network, so next time it is one press")] : []),
+      reviewRow("Template", `${template.name} v${plan.version}`, () => goTo("deploy", 1)),
+      reviewRow("Image", `${template.image}:${tag}`),
+      reviewRow("How", parallel ? "All at once, with nothing gating between them" : "One at a time, health-gated", () => goTo("deploy", 2)),
+      reviewRow("Proved by", `${provedBy(exact)}, three times in a row`),
+      reviewRow("If it stops", parallel ? "It does not: a failure is recorded and gates nothing" : hook ? `Tells ${hook.name} and waits 30 minutes for an answer` : "Nobody is told. It waits 30 minutes in silence"),
+    );
+    if (!warning) return;
+    // One URL is one answer. Rolling through several machines, each would be
+    // proved by whichever of them answers it.
+    const shared = !parallel && nodes.length > 1 && fullURL(exact?.health_url) && !perMachine(exact?.health_url);
+    // And {vpc} with nothing to stand for is refused at the press, so say so
+    // before it.
+    const nowhere = perMachine(exact?.health_url) ? nodes.filter((node) => !node.vpc_address).map((node) => node.name) : [];
+    const says = [
+      plan.stops ? "This stops the deploy that is waiting first, because it is holding this machine."
+        : parallel && nodes.length > 1 && `All ${nodes.length} machines are replaced together. If this version does not start, the whole group is down.`,
+      shared && `Every machine is proved by the same ${exact.health_url}, so one that did not start can pass on another's answer. ${VPC} in the template checks each on its own private-network address.`,
+      nowhere.length && `${list(nowhere)} ${nowhere.length === 1 ? "has" : "have"} no private-network address guard can see, so the deploy will be refused. Link ${nowhere.length === 1 ? "it" : "them"} to the cloud account on the cluster page, or put the load balancer's or the app's URL in the template${parallel ? ", which is the one for a deploy to every machine at once" : ""}.`,
+    ].filter(Boolean);
+    warning.hidden = !says.length;
+    warning.textContent = says.join(" ");
+  };
   draw(template);
 
-  const warning = qs("[data-deploy-warning]");
-  warning.hidden = !(parallel && nodes.length > 1) && !plan.stops;
-  warning.textContent = plan.stops
-    ? "This stops the deploy that is waiting first, because it is holding this machine."
-    : `All ${nodes.length} machines are replaced together. If this version does not start, the whole group is down.`;
   submitLabel("deploy", plan.rollback
     ? `Roll back ${nodes.length === 1 ? nodes[0].name : machines(nodes.length)} to ${tag}`
     : `Deploy ${tag} to ${nodes.length === 1 ? nodes[0].name : machines(nodes.length)}`);
@@ -1483,13 +1550,24 @@ async function openTemplate({ id = 0, version = 0, duplicate = false, after = nu
   }
   const current = templates.find((entry) => entry.id === id);
   form.reset();
-  drafting = { id: duplicate ? 0 : id, after, was: duplicate ? null : current, env: from?.secret_env_id || 0 };
+  drafting = { id: duplicate ? 0 : id, after, was: duplicate ? null : current, copy: duplicate, env: from?.secret_env_id || 0, suggested: "" };
   qs("[data-template-title]").textContent = drafting.was ? `Edit ${current.name}` : duplicate ? `Copy of ${current.name}` : "New template";
   submitLabel("template", drafting.was ? `Save version ${current.version + 1}` : "Save template");
   draft("name").value = from ? `${from.name}${duplicate ? "-copy" : ""}` : "";
   draft("compose_yaml").value = from?.compose_yaml || "";
-  draft("health_path").value = from?.health_path || "";
-  draft("health_port").value = from?.health_port || "";
+  draft("health_url").value = from?.health_url || "";
+  qs("[data-template-health-from]").hidden = true;
+  // A version saved with a port put it on each machine's address. That is
+  // filled in here as the same port on each machine's private-network address,
+  // which is where a port beside the address was meant to be asked — said, so
+  // it is checked rather than saved without a look.
+  const note = qs("[data-template-port-note]");
+  note.hidden = !from?.health_port;
+  note.textContent = "";
+  if (from?.health_port) {
+    draft("health_url").value = `http://${VPC}:${from.health_port}${from.health_url || "/health"}`;
+    note.textContent = `Version ${from.version} asked ${from.health_url || "the machine's own path"} on port ${from.health_port} of each machine's address. It is filled in as the same port on each machine's private-network address: check it before saving.`;
+  }
   qs("[data-template-vars]").replaceChildren(...(from?.vars || []).map(varRow));
   openWizard("template", { free: Boolean(from) });
   // The markup outlives every opening, so this attaches once and repaints on the
@@ -1498,6 +1576,29 @@ async function openTemplate({ id = 0, version = 0, duplicate = false, after = nu
   attachEditor(draft("compose_yaml"))?.refresh();
   readCompose();
   fillEnvs();
+}
+
+// A new template starts proved on each machine's private-network address, on
+// the port its compose file publishes the service on. Filled in, never forced:
+// once somebody types in the box, the box is theirs — until then it follows the
+// compose file, so going back and changing the port changes it here too.
+function suggestHealth() {
+  const box = draft("health_url");
+  const said = qs("[data-template-health-from]");
+  if (drafting.was || drafting.copy) return;
+  if (box.value.trim() && box.value !== drafting.suggested) {
+    said.hidden = true;
+    return;
+  }
+  const compose = draft("compose_yaml").value;
+  const service = taggedService(compose);
+  const port = publishedPort(compose, service);
+  drafting.suggested = `http://${VPC}${port ? `:${port}` : ""}/health`;
+  box.value = drafting.suggested;
+  said.hidden = false;
+  said.textContent = port
+    ? `Filled in from the compose file: ${service} is published on port ${port}.`
+    : `The compose file publishes no port for ${service || "the service"}, so this asks port 80. Put in the one it answers on.`;
 }
 
 // What guard made of the file, as it is typed.
@@ -1600,7 +1701,7 @@ function renderTemplateReview() {
     reviewRow("Name", name, go(0)),
     reviewRow("Deploys", `${taggedImages(compose)[0]}, as ${taggedService(compose) || slug(name)}`, go(0)),
     reviewRow("Writes to", `/guard/${slug(name)}`),
-    reviewRow("Proved by", provedBy({ health_path: draft("health_path").value.trim(), health_port: Number(draft("health_port").value) }), go(1)),
+    reviewRow("Proved by", provedBy({ health_url: draft("health_url").value.trim() }), go(1)),
     reviewRow("Variables", describeVars(readVars(), picker.selectedOptions[0]?.text), go(2)),
     ...(drafting.was ? [reviewRow("Becomes", `Version ${drafting.was.version + 1}. Nothing already deployed changes until you deploy it.`)] : []),
   );
@@ -1617,6 +1718,7 @@ function renderTemplateReview() {
 wizard("template", {
   enter(step) {
     if (step === 0) readCompose();
+    if (step === 1) suggestHealth();
     if (step === 2) settleVars();
     if (step === 3) renderTemplateReview();
   },
@@ -1625,6 +1727,10 @@ wizard("template", {
       const problem = composeProblem(draft("compose_yaml").value);
       if (problem) return { control: draft("compose_yaml"), message: problem };
       if (!slug(draft("name").value)) return { control: draft("name"), message: "The name needs a letter or a digit in it: it is the directory guard writes to." };
+    }
+    if (step === 1) {
+      const problem = healthProblem(draft("health_url").value.trim());
+      if (problem) return { control: draft("health_url"), message: problem };
     }
     if (step === 2) {
       const vars = readVars();
@@ -1646,8 +1752,7 @@ wizard("template", {
         // No service, image or directory: the server derives all three from the
         // name and the compose file, and stores what it derived.
         compose_yaml: draft("compose_yaml").value,
-        health_path: draft("health_path").value.trim(),
-        health_port: Number(draft("health_port").value) || 0,
+        health_url: draft("health_url").value.trim(),
         secret_env_id: Number(qs("[data-template-env]").value) || 0,
         vars: readVars(),
       }),

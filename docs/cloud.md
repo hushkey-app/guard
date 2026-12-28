@@ -189,7 +189,9 @@ whole point of it. A registry row opens its repositories; a storage row folds
 open, because what acts on a bucket — the credentials, Browse, Reveal, Rotate,
 Delete — is not what somebody scanning the page came to read. An account whose
 key stopped answering keeps its heading and says so there, rather than
-disappearing from a page that would then look like it had no buckets.
+disappearing from a page that would then look like it had no buckets. An account
+that answered and has no buckets is left off `/storage`; **New storage** still
+offers it.
 
 ## Registries, created and cancelled
 

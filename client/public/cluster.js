@@ -110,6 +110,11 @@ const expanded = new Set();
 const dirty = new Set();
 const outputs = new Map();
 
+// How often each machine is sampled, while that is being changed: what was typed
+// until guard has stored it, and what came of it. The field saves itself, so it
+// is not one of the edits `dirty` holds a row back for.
+const cadences = new Map();
+
 // The node list, for the pages that choose among machines rather than draw them.
 // Always asked for: it used to be kept for fifteen seconds, which is exactly as
 // long as it takes to add a machine here and go looking for it there.
@@ -500,7 +505,8 @@ function detail(item, node) {
   fillName(panel, node);
   field("group").value = node.group || "";
   field("ssh_address").value = node.ssh_address || "";
-  field("stats_interval").value = node.stats_interval_seconds ?? 0;
+  field("stats_interval").value = cadences.get(node.id)?.value ?? node.stats_interval_seconds ?? 0;
+  noteCadence(panel, node.id);
 
   // Dots for a stored password, and the box is read-only until somebody asks to
   // change it: the value here is not the password, and letting it be edited in
@@ -1400,7 +1406,19 @@ wizard("machine-new", {
   },
 });
 
-async function updateNode(id, changes) {
+// One save of a machine at a time. Each carries the whole machine, so two at once
+// would each put back what the other had just changed: leaving the cadence field
+// by pressing Save login is exactly that.
+const saves = new Map();
+
+function updateNode(id, changes, options) {
+  const before = saves.get(String(id)) || Promise.resolve();
+  const save = before.catch(() => {}).then(() => putNode(id, changes, options));
+  saves.set(String(id), save);
+  return save;
+}
+
+async function putNode(id, changes, { settled = true } = {}) {
   const node = nodes.find((item) => String(item.id) === String(id));
   if (!node) return;
   const saved = await request(`/api/cluster/${id}`, {
@@ -1438,7 +1456,46 @@ async function updateNode(id, changes) {
   // Now and not before: until the server has said yes, what was typed is the only
   // copy of it, and an address it could not connect to is one to correct rather
   // than one to type again.
-  adopt(saved, { settled: true });
+  adopt(saved, { settled });
+}
+
+// How often to sample a machine saves itself when it is changed. It is one number
+// in the middle of a sentence, and the button that used to save it says "login".
+//
+// The first change goes at once. One made while that is on its way waits for it,
+// and only the last of them is sent: an arrow held down is one answer, not ten.
+async function saveCadence(id, value) {
+  const saving = cadences.get(id)?.saving;
+  cadences.set(id, { value, saving: true, note: "Saving…" });
+  noteCadenceOf(id);
+  if (saving) return;
+  for (let wanted = cadences.get(id); wanted; wanted = cadences.get(id)) {
+    let refused = "";
+    try {
+      // Not settled: a password half typed in the same panel is still unsaved.
+      await updateNode(id, { stats_interval_seconds: wanted.value }, { settled: false });
+    } catch (failure) {
+      refused = failure.message;
+    }
+    if (cadences.get(id) !== wanted) continue;
+    cadences.set(id, refused ? { value: wanted.value, note: refused, refused: true } : { note: "Saved." });
+    noteCadenceOf(id);
+    return;
+  }
+}
+
+function noteCadence(panel, id) {
+  const { note = "", refused = false } = cadences.get(id) || {};
+  const said = qs("[data-cadence-note]", panel);
+  said.textContent = note;
+  said.classList.toggle("text-destructive", refused);
+  said.classList.toggle("text-muted-foreground", !refused);
+  qs('[data-node-field="stats_interval"]', panel).setAttribute("aria-invalid", String(refused));
+}
+
+function noteCadenceOf(id) {
+  const panel = qs(`[data-cluster-rows] [data-node-id="${id}"] [data-node-detail]`);
+  if (panel) noteCadence(panel, id);
 }
 
 // Save the panel: the addresses, the login, and the password only if somebody
@@ -1451,9 +1508,6 @@ async function saveDetail(panel) {
   const changes = {
     group: field("group"),
     ssh_address: field("ssh_address"),
-    // A number, and zero means off — so it is read as one rather than sent as
-    // the string an <input> hands over, which the API would reject.
-    stats_interval_seconds: Number(field("stats_interval")) || 0,
     tags: readTags(panel),
   };
   const node = nodes.find((candidate) => String(candidate.id) === id);
@@ -1597,6 +1651,7 @@ async function deleteNode(id) {
   expanded.delete(Number(id));
   dirty.delete(Number(id));
   outputs.delete(Number(id));
+  cadences.delete(Number(id));
   nodes = nodes.filter((item) => item !== node);
   publish(node.id);
 }
@@ -1616,7 +1671,7 @@ document.addEventListener("keydown", (event) => {
 // moment is a password thrown away.
 document.addEventListener("input", (event) => {
   const panel = event.target.closest?.("[data-node-detail]");
-  if (!panel) return;
+  if (!panel || event.target.matches('[data-node-field="stats_interval"]')) return;
   dirty.add(Number(panel.closest("[data-node-id]").dataset.nodeId));
   if (event.target.matches("[data-node-password]")) event.target.dataset.changed = "1";
 });
@@ -1627,6 +1682,19 @@ document.addEventListener("change", (event) => {
     const row = select.closest("[data-service]");
     assign(row.dataset.service, row.dataset.instance, Number(select.value)).catch(reportOn(select));
   }
+});
+
+document.addEventListener("change", (event) => {
+  if (!event.target.matches?.('[data-node-field="stats_interval"]')) return;
+  const id = Number(event.target.closest("[data-node-id]").dataset.nodeId);
+  // Emptied is not zero, which means "stop sampling": put back what is stored.
+  if (event.target.value === "") {
+    if (!cadences.get(id)?.saving) cadences.delete(id);
+    event.target.value = cadences.get(id)?.value ?? nodeById(id)?.stats_interval_seconds ?? 0;
+    noteCadenceOf(id);
+    return;
+  }
+  saveCadence(id, Math.round(Number(event.target.value)));
 });
 
 // Whose name a machine carries, from the machine itself.
@@ -1739,6 +1807,7 @@ document.addEventListener("click", (event) => {
       // Closing drops whatever was typed and not saved — which is why it is a
       // deliberate click rather than something a refresh can do.
       dirty.delete(id);
+      if (!cadences.get(id)?.saving) cadences.delete(id);
       panel.hidden = true;
       turn(item, false);
       const node = nodes.find((candidate) => candidate.id === id);

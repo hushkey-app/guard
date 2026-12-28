@@ -440,7 +440,7 @@ secret_env_id, vars, created_ns FROM deploy_templates WHERE id = ?`
 	var vars string
 	var created int64
 	err := s.rdb.QueryRow(query, args...).Scan(&template.ID, &template.Version, &template.Name, &template.ServiceName,
-		&template.Image, &template.Path, &template.ComposeYAML, &template.HealthPath, &template.HealthPort,
+		&template.Image, &template.Path, &template.ComposeYAML, &template.HealthURL, &template.HealthPort,
 		&template.SecretEnvID, &vars, &created)
 	if err != nil {
 		return model.DeployTemplate{}, err
@@ -508,7 +508,10 @@ func (s *Store) SaveDeployTemplate(template model.DeployTemplate) (model.DeployT
 	template.ServiceName = strings.TrimSpace(template.ServiceName)
 	template.Image = strings.TrimSpace(template.Image)
 	template.Path = strings.TrimSpace(template.Path)
-	template.HealthPath = strings.TrimSpace(template.HealthPath)
+	template.HealthURL = strings.TrimSpace(template.HealthURL)
+	// A port is what a template saved before the check took a URL carried.
+	// It is read for those versions and never written for a new one.
+	template.HealthPort = 0
 	for i := range template.Vars {
 		template.Vars[i].Key = strings.TrimSpace(template.Vars[i].Key)
 		if template.Vars[i].Source == model.VarVault {
@@ -561,7 +564,7 @@ func (s *Store) SaveDeployTemplate(template model.DeployTemplate) (model.DeployT
 	if _, err := tx.Exec(`INSERT INTO deploy_templates(id,version,name,service_name,image,path,compose_yaml,
 health_path,health_port,secret_env_id,vars,created_ns) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
 		id, version, template.Name, template.ServiceName, template.Image, template.Path, template.ComposeYAML,
-		template.HealthPath, template.HealthPort, template.SecretEnvID, string(vars), time.Now().UnixNano()); err != nil {
+		template.HealthURL, template.HealthPort, template.SecretEnvID, string(vars), time.Now().UnixNano()); err != nil {
 		return model.DeployTemplate{}, err
 	}
 	if err := tx.Commit(); err != nil {

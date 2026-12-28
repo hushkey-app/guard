@@ -106,15 +106,62 @@ errors" and pass a corpse. Reading it the other way, as a failure, would break
 every low-traffic node. Error rates are worth alerting on; they are a monitor
 rule on its own loop, after the deploy, not a gate.
 
-**The health path belongs to the template, not to the machine.** The box's own
+**The health check belongs to the template, not to the machine.** The box's own
 health path answers for whatever was there before, and a deploy has to be proved
-by the thing it deployed. A template can also name a port, for a service that
-answers somewhere the machine's address does not. Empty falls back to the
-machine's own path, which is the ordinary case: one service on the box, already
-being watched.
+by the thing it deployed. The template's one box takes three spellings
+(`model.ValidateHealthURL`):
 
-**A machine with no address cannot pass.** "Cannot check" is not "passed" — a
-gate that treated it as one would be a gate in name only.
+- **`{vpc}` as the host** — `http://{vpc}:9000/health` — is asked of each
+  machine's address on its private network, filled in per machine when the
+  deploy runs. **It is for the gate**: a sequential deploy proves each machine
+  on its own address before it touches the next, and that is the only thing a
+  per-machine address buys. This is the one a new template starts on, because
+  sequential is the default: the wizard fills it in
+  with the port the compose file publishes the tagged service on
+  (`publishedPort` in `compose.js`) and leaves it editable — once somebody types
+  in the box it is theirs, and until then it follows the compose file. It is the
+  spelling that proves a group of several one machine at a time, and the one
+  that survives a machine rebuilt with a new address, which a typed IP would not;
+- **a full URL** — `http://10.1.96.3:9000/health` — is asked exactly as written,
+  from guard's server. It needs no address on the machine. **This is the one
+  for an app deployed all at once** — point it at the load balancer or at the
+  app itself, since a parallel deploy gates nothing and what is worth knowing
+  afterwards is whether the app answers, not which box did. A single URL is a
+  single answer, though, so a *sequential* deploy checked by one would let a
+  machine that never started pass on another's; the deploy review says so when
+  that is the case;
+- **a path** — `/health` — is asked of each machine's own address.
+
+Empty falls back to the machine's own path.
+
+**What `{vpc}` stands for** is `Node.VPCAddress`, private network first: the
+machine's address on the deploy group's network when the group is one, then the
+first private network it holds an address on, then a private address the
+provider names without a network, and only then the host of an internal address
+stored on the machine — how a box no cloud account knows about says the same
+thing. **Never the public address**: a port meant for the private network is a
+different question asked there. The addresses come from the fleet reader
+(`internal/fleet`), which a deploy waits on if the account has never answered
+(`Reader.Settled`), so a deploy pressed a moment after a restart is not refused
+for guard not having looked yet. Groups are drawn with each member's address
+(`vpc_address`), so the review lists every machine with the exact URL it will be
+asked at — and names the ones with none before the press. **A machine `{vpc}`
+has no address for refuses the whole deploy at the press**, before anything is
+touched, for the same reason a locked machine does: a rolling deploy that finds
+out at the third machine has already replaced two. Every instance row's health
+line starts with the URL it asked, because "connection refused" is half a
+sentence until it says of what.
+
+Templates used to take a path and a port; a version saved that way keeps its
+port (`health_port`, read and never written), so a rollback to it is checked
+where it always was. Opening it in the wizard fills in `http://{vpc}:<port><path>`
+and says so, because a port beside the machine's address was meant for its
+private one. The URL lives in the `health_path` column, whose name stays because
+a backup matches columns by name.
+
+**Nowhere to check cannot pass.** No URL in the template and no address on the
+machine is "cannot check", which is not "passed" — a gate that treated it as one
+would be a gate in name only.
 
 ## Sequential, and what happens when it stops
 

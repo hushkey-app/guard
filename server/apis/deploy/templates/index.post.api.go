@@ -23,8 +23,7 @@ var Save = api.Define(api.Spec[api.None, Template, model.DeployTemplate]{
 			Image:       r.Body.Image,
 			Path:        r.Body.Path,
 			ComposeYAML: r.Body.ComposeYAML,
-			HealthPath:  r.Body.HealthPath,
-			HealthPort:  r.Body.HealthPort,
+			HealthURL:   r.Body.HealthURL,
 			SecretEnvID: r.Body.SecretEnvID,
 			Vars:        r.Body.Vars,
 		})

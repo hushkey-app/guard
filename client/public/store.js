@@ -35,12 +35,23 @@ const inflight = new Map();
 // How many times each key has been forgotten: what tells a late answer that it is
 // late.
 const forgotten = new Map();
-// What is currently on screen, per key: the exact value a renderer was last
-// handed. It is the difference between "this page has already drawn this" and
-// "this page has never drawn anything", which the store cannot otherwise tell —
-// and drawing again is not free, because it rebuilds the DOM under whoever is
-// reading it.
+// What is currently on screen, per place: which key was drawn there last, and the
+// exact value a renderer was handed. It is the difference between "this page has
+// already drawn this" and "this page has never drawn anything", which the store
+// cannot otherwise tell — and drawing again is not free, because it rebuilds the
+// DOM under whoever is reading it.
+//
+// A place is the key itself unless a caller says otherwise. One that shows a
+// different key for each choice somebody makes — an environment's secrets, a
+// window's figures — has to: the key drawn before last is not on screen any more,
+// and nothing but the place knows it.
 const rendered = new Map();
+// Which key each place is waiting for. An answer for the choice before this one
+// is kept, and not drawn.
+const asked = new Map();
+// Counts the pages thrown away, so that an answer landing after its page has gone
+// is not remembered as being on the next one.
+let screens = 0;
 
 // hydrate pulls the last session's values in on a cold start, once. Values
 // arrive marked stale, so nothing can mistake them for a live read.
@@ -134,20 +145,26 @@ export function subscribe(key, listener) {
  *
  * Concurrent callers for one key share a single request: the live tick and a
  * mount landing together should be one fetch, not two.
+ *
+ * place is what render draws into, for a caller whose key changes with what
+ * somebody chose: `ensure("secrets.values.7", load, render, "secrets.values")`.
  */
-export async function ensure(key, load, render) {
+export async function ensure(key, load, render, place = key) {
   hydrate();
+  if (render) asked.set(place, key);
+  const screen = screens;
   const known = state.get(key);
   let drawn = false;
   // Already on screen: this exact value was handed to a renderer and nothing
   // has thrown the DOM away since. Drawing it again would rebuild the page
   // under whoever is reading it, lose a text selection and a scroll position,
   // and show them nothing they were not already looking at.
-  const onScreen = known !== undefined && rendered.get(key) === known.encoded;
+  const there = rendered.get(place);
+  const onScreen = known !== undefined && there?.key === key && there.encoded === known.encoded;
   if (known !== undefined && render && !onScreen) {
     try {
       render(known.value, true);
-      rendered.set(key, known.encoded);
+      rendered.set(place, { key, encoded: known.encoded });
       drawn = true;
     } catch (failure) {
       // A remembered shape this build cannot draw — a field renamed since the
@@ -161,20 +178,20 @@ export async function ensure(key, load, render) {
     request = load().finally(() => { if (inflight.get(key) === request) inflight.delete(key); });
     inflight.set(key, request);
   }
-  const asked = forgotten.get(key);
+  const before = forgotten.get(key);
   const fresh = await request;
   // Forgotten while it was on its way: this is the answer from before whatever
   // was saved, and drawing it would put the old row back on screen. Whoever
   // forgot the key asks again, and that answer is the one to keep.
-  if (forgotten.get(key) !== asked) return fresh;
+  if (forgotten.get(key) !== before) return fresh;
   const changed = set(key, fresh);
   // Draw again only if there is something new to draw, or if nothing was drawn
   // from memory. A page that navigated back to an unchanged answer never
   // rebuilds its DOM — which is the difference between "instant" and "instant,
   // then a flicker a moment later".
-  if (render && (changed || (!drawn && !onScreen))) {
+  if (render && asked.get(place) === key && (changed || (!drawn && !onScreen))) {
     render(fresh, false);
-    rendered.set(key, state.get(key)?.encoded);
+    if (screen === screens) rendered.set(place, { key, encoded: state.get(key)?.encoded });
   }
   return fresh;
 }
@@ -188,7 +205,17 @@ export async function ensure(key, load, render) {
  * That is exactly the "Loading…" this whole module exists to remove.
  */
 export function screenCleared() {
+  screens++;
   rendered.clear();
+}
+
+/**
+ * One place was emptied by its page: nothing is on screen there, and an answer
+ * still on its way to it is not wanted.
+ */
+export function cleared(place) {
+  asked.delete(place);
+  rendered.delete(place);
 }
 
 /**
@@ -202,7 +229,7 @@ export function forget(key) {
   inflight.delete(key);
   forgotten.set(key, (forgotten.get(key) || 0) + 1);
   state.delete(key);
-  rendered.delete(key);
+  for (const [place, there] of rendered) if (there.key === key) rendered.delete(place);
   try {
     sessionStorage.removeItem(PREFIX + key);
   } catch { /* see hydrate */ }

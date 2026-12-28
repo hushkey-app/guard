@@ -337,6 +337,11 @@ two pages reading the machine list read the same list.
 - `ensure(key, load, render)` draws what is known, then confirms it. `render`
   is told which of the two it is drawing, so a page can say "from your last
   visit" rather than quietly showing minute-old numbers.
+- **A key that changes with what somebody chose needs a place**: `ensure(key, load,
+  render, "secrets.values")`. What is on screen is remembered by place, so going
+  back to an environment or a window draws it again, and a late answer for the one
+  that was left is not drawn. A page that empties the place itself says
+  `cleared(place)`.
 - `set(key, value)` publishes, so a save that answers with the new row corrects
   every page holding it without a round trip. `subscribe` is the read side.
 - Mirrored to `sessionStorage` for **cold** loads only — a reload or a new tab,
@@ -832,9 +837,15 @@ the alert leaves through `internal/notify` like every other watcher's.
   Deliberately not an error rate: a container twenty seconds old has served
   nobody, and guard's rule everywhere is that an empty window is silence rather
   than zero — so a rate-based gate would read "no traffic yet" as "no errors"
-  and pass a corpse. **The health path belongs to the template**, not to the
+  and pass a corpse. **The health check belongs to the template**, not to the
   machine: the box's own path answers for whatever was there before, and a
-  deploy has to be proved by the thing it deployed.
+  deploy has to be proved by the thing it deployed. A new template starts on
+  `http://{vpc}:<published port>/health`: `{vpc}` is each machine's address on
+  its private network (`Node.VPCAddress`, never the public one), filled in per
+  machine at the deploy, and a machine with none refuses the whole deploy at the
+  press. That is for the gate — a sequential deploy proving each machine before
+  the next. An app deployed all at once points at its load balancer or its own
+  URL, asked as written. A path hangs off each machine's address.
 - **A stopped run says so, and gives up.** Sequential is the default and stops
   at the first failure with nothing after it touched. It tells the group's
   destination immediately, again after fifteen minutes, and **abandons after
@@ -867,7 +878,7 @@ the alert leaves through `internal/notify` like every other watcher's.
   locked machine, and the whole group is checked before anything is touched — a
   rolling deploy that stops at the third machine because it is locked has
   already replaced two.
-- **A template is three answers: a name, a compose file, a health path.** The
+- **A template is three answers: a name, a compose file, a health URL.** The
   directory (`/guard/<name>`), the service name and the image are derived at the
   save and stored — the image being the one the compose file tags with `${TAG}`,
   because a separate image field can name a different repository to the one that

@@ -19,7 +19,7 @@ func template(t *testing.T, store *Store) model.DeployTemplate {
 		// env_file, because a template declaring a variable and not delivering
 		// it is now refused — which is the point of the check.
 		ComposeYAML: "services:\n  app:\n    image: pack:${TAG}\n    env_file: .env\n",
-		HealthPath:  "/health",
+		HealthURL:   "/health",
 		Vars:        []model.TemplateVar{{Key: "LOG_LEVEL", Source: model.VarStatic, Value: "info"}},
 	})
 	if err != nil {
@@ -385,7 +385,7 @@ func TestATemplateIsThreeAnswersRatherThanEight(t *testing.T) {
 	// otherwise be typed wrong in a way nothing checks.
 	saved, err := store.SaveDeployTemplate(model.DeployTemplate{
 		Name:        "Pack Web",
-		HealthPath:  "/health",
+		HealthURL:   "/health",
 		ComposeYAML: "services:\n  web:\n    image: sjc.vultrcr.com/pack/app:${TAG}\n    ports: [\"80:80\"]\n",
 	})
 	if err != nil {
