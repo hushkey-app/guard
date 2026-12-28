@@ -10,7 +10,9 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -33,6 +35,7 @@ type fakeSSH struct {
 	signer   ssh.Signer
 	listener net.Listener
 	closed   sync.Once
+	logins   atomic.Int32
 }
 
 func startSSH(t *testing.T, password, reply string, exit uint32) *fakeSSH {
@@ -87,6 +90,7 @@ func (s *fakeSSH) handle(conn net.Conn, config *ssh.ServerConfig) {
 	if err != nil {
 		return
 	}
+	s.logins.Add(1)
 	go ssh.DiscardRequests(requests)
 	for incoming := range channels {
 		if incoming.ChannelType() != "session" {
@@ -206,6 +210,51 @@ func TestARefusedPasswordSaysSo(t *testing.T) {
 	}, "uptime")
 	if err == nil || !strings.Contains(err.Error(), "password was refused") {
 		t.Fatalf("error was %v", err)
+	}
+}
+
+func TestHoldingRunsSeveralCommandsOnOneLogin(t *testing.T) {
+	server := startSSH(t, "hunter2", "up\n", 0)
+	runner := &Runner{}
+
+	held, err := runner.Hold(context.Background(), Login{User: "root", Address: server.address, Password: "hunter2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	for range 3 {
+		result, err := held.Run(context.Background(), "uptime")
+		if err != nil || result.Output != "up\n" {
+			t.Fatalf("got %+v, %v", result, err)
+		}
+	}
+	// The point of it: a firewall that counts logins sees one.
+	if got := server.logins.Load(); got != 1 {
+		t.Fatalf("three commands took %d logins", got)
+	}
+}
+
+func TestACommandCutShortEndsTheHeldConnection(t *testing.T) {
+	server := startSSH(t, "hunter2", "", 0)
+	// Nobody reads what was asked for, so the fifth command never answers.
+	runner := &Runner{}
+	held, err := runner.Hold(context.Background(), Login{User: "root", Address: server.address, Password: "hunter2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	for range cap(server.commands) {
+		if _, err := held.Run(context.Background(), "uptime"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := held.Run(ctx, "uptime"); err == nil {
+		t.Fatal("a command that never answered came back")
+	}
+	if _, err := held.Run(context.Background(), "uptime"); err == nil {
+		t.Fatal("the connection outlived the command that was cut")
 	}
 }
 

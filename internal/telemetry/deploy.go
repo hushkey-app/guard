@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS deploy_run_instances (
   health TEXT NOT NULL DEFAULT '',
   error TEXT NOT NULL DEFAULT '',
   output TEXT NOT NULL DEFAULT '',
+  containers TEXT NOT NULL DEFAULT '[]',
   PRIMARY KEY(run_id, node_id)
 );
 CREATE TABLE IF NOT EXISTS deploy_state (
@@ -124,6 +125,8 @@ CREATE TABLE IF NOT EXISTS deploy_state (
 			"left_out":       "TEXT NOT NULL DEFAULT '[]'",
 		},
 		"deploy_runs": {"image_gone": "INTEGER NOT NULL DEFAULT 0"},
+		// What the containers printed while they were being proved, as JSON.
+		"deploy_run_instances": {"containers": "TEXT NOT NULL DEFAULT '[]'"},
 		"deploy_state": {
 			"current_version":   "INTEGER NOT NULL DEFAULT 0",
 			"last_good_version": "INTEGER NOT NULL DEFAULT 0",
@@ -699,7 +702,7 @@ image,tag,mode,status,rollback,image_gone,started_ns,finished_ns,awaiting_ns FRO
 
 func (s *Store) deployInstances(runID int64) ([]model.DeployInstance, error) {
 	rows, err := s.rdb.Query(`SELECT run_id,node_id,node_name,position,status,started_ns,finished_ns,
-previous_tag,health,error,output FROM deploy_run_instances WHERE run_id = ? ORDER BY position`, runID)
+previous_tag,health,error,output,containers FROM deploy_run_instances WHERE run_id = ? ORDER BY position`, runID)
 	if err != nil {
 		return nil, err
 	}
@@ -708,10 +711,14 @@ previous_tag,health,error,output FROM deploy_run_instances WHERE run_id = ? ORDE
 	for rows.Next() {
 		var instance model.DeployInstance
 		var started, finished int64
+		var containers string
 		if err := rows.Scan(&instance.RunID, &instance.NodeID, &instance.NodeName, &instance.Position,
 			&instance.Status, &started, &finished, &instance.PreviousTag, &instance.Health,
-			&instance.Error, &instance.Output); err != nil {
+			&instance.Error, &instance.Output, &containers); err != nil {
 			return nil, err
+		}
+		if err := json.Unmarshal([]byte(containers), &instance.Containers); err != nil {
+			return nil, fmt.Errorf("read what the containers of run %d said: %w", runID, err)
 		}
 		if started > 0 {
 			instance.StartedAt = time.Unix(0, started).UTC()
@@ -763,6 +770,11 @@ SELECT id FROM deploy_runs WHERE group_id = ? ORDER BY id DESC LIMIT ?)`,
 }
 
 // DeployRuns is the history, newest first, one page at a time.
+//
+// Without what the containers printed. The page asks for the newest row every
+// three seconds to learn that nothing has happened, and that is no moment to
+// send a few hundred lines per container; `DeployRun` has them, for the row
+// somebody opens.
 func (s *Store) DeployRuns(limit, offset int) ([]model.DeployRun, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
@@ -791,6 +803,11 @@ func (s *Store) DeployRuns(limit, offset int) ([]model.DeployRun, error) {
 		run, err := s.DeployRun(id)
 		if err != nil {
 			return nil, err
+		}
+		for _, instance := range run.Instances {
+			for i := range instance.Containers {
+				instance.Containers[i].Log = ""
+			}
 		}
 		runs = append(runs, run)
 	}
@@ -838,9 +855,17 @@ func (s *Store) SetDeployInstance(instance model.DeployInstance) error {
 	if !instance.FinishedAt.IsZero() {
 		finished = instance.FinishedAt.UnixNano()
 	}
-	_, err := s.db.Exec(`UPDATE deploy_run_instances SET status=?,started_ns=?,finished_ns=?,health=?,error=?,output=?
+	containers := instance.Containers
+	if containers == nil {
+		containers = []model.DeployContainer{}
+	}
+	said, err := json.Marshal(containers)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`UPDATE deploy_run_instances SET status=?,started_ns=?,finished_ns=?,health=?,error=?,output=?,containers=?
 WHERE run_id=? AND node_id=?`, instance.Status, started, finished, instance.Health, instance.Error,
-		instance.Output, instance.RunID, instance.NodeID)
+		instance.Output, string(said), instance.RunID, instance.NodeID)
 	return err
 }
 

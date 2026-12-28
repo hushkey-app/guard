@@ -472,6 +472,45 @@ There is a heartbeat every twenty seconds, because the interesting part of a
 deploy is the two minutes where nothing is printed and every proxy in the world
 closes an idle connection somewhere inside that.
 
+### What the containers say
+
+`compose up -d` returns the moment docker has started a process, which is when an
+application that cannot start begins to say why. So guard goes on reading after
+it. A machine's **Logs** are tabs: *Deploy* is what docker printed, and after it
+is one per container of the project, the deployed one first. All of them, not
+only the one that was deployed, because what is broken is as often the tunnel or
+the database beside it.
+
+- **Every two seconds**, from the line that says containers are being started
+  until the health check settles (`internal/deploy/containers.go`): each
+  container's state, exit code and restarts, and its last 200 lines or 16 KB.
+  `logs -f` would say what was printed and not that the thing printing it has
+  died and been started again.
+- **On one login**, held open (`remote.Runner.Hold`). A login per reading is what
+  `ufw limit ssh` exists to refuse, and the next thing refused would be the
+  deploy.
+- **What is wrong is said in words**: `app restarting after exit code 3, 4 times
+  so far; tunnel stopped with exit code 1`. It is on the card while the health
+  check is still going, beside what that check last heard, and it is added to the
+  reason when the deploy fails. Restarts count from when guard began to look, so
+  a proxy that was restarted twice last month is not blamed. A container that
+  ended with a zero has finished, not failed.
+- **It decides nothing.** Healthy is the health check and only that: an
+  application that fell over twice and then answers is a deploy that worked.
+- **No log line leaves guard.** The reason goes to the group's destination and
+  names containers, states and exit codes; a log is where an application prints
+  the password it could not log in with.
+
+A container in trouble is the tab that opens, until somebody picks another. The
+last reading stays on the run, so yesterday's failure still has its logs. The
+list of runs leaves the lines out, because the page asks for its newest row every
+three seconds; `GET /api/deploy/runs/{id}` has them, and opening a row reads it.
+After a failure the reading stops: what is there is what was true when the health
+check gave up.
+
+A program that logs to a file rather than to its output has nothing here, and
+neither does a container whose logging driver docker cannot read back.
+
 **One framework fix went with this.** `mw.Coalesce` buffers a response to share
 it between identical concurrent GETs, and an event stream has no end to buffer
 up to — so on an instance with no sign-in (no cookie, no token) an `EventSource`
@@ -570,7 +609,7 @@ the same reason `cluster_runs` stays behind.
 | `POST /api/deploy` | **start a run** — group, template version, tag, mode |
 | `POST /api/deploy/resolve` | answer a stopped run: retry, skip, stop |
 | `GET /api/deploy/runs?active=true` | what is going on now |
-| `GET /api/deploy/runs/{id}` | one run, with a row per machine |
+| `GET /api/deploy/runs/{id}` | one run, with a row per machine and what its containers printed |
 | `GET /api/deploy/state?node_id=` | what one machine is running |
 
 All admin. `POST /api/deploy` answers with the plan immediately rather than

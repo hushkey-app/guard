@@ -2046,7 +2046,7 @@ func runTemplates() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "</div><div data-instances class=\"divide-y divide-rule\"></div></div></div></template><template data-tpl=\"instance\"><div class=\"py-2\"><div class=\"flex flex-wrap items-center gap-x-3 gap-y-0.5\"><span data-dot class=\"size-2 shrink-0 rounded-full\"></span> <span data-name class=\"text-sm font-medium\"></span> <span data-state class=\"text-sm text-muted-foreground\"></span><!-- The row carries the last line, because that is usually the\n\t\t\t\t     whole answer. This is the rest of what docker printed, which\n\t\t\t\t     is the difference between \"exited 127\" and knowing why. -->")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "</div><div data-instances class=\"divide-y divide-rule\"></div></div></div></template><template data-tpl=\"instance\"><div class=\"py-2\"><div class=\"flex flex-wrap items-center gap-x-3 gap-y-0.5\"><span data-dot class=\"size-2 shrink-0 rounded-full\"></span> <span data-name class=\"text-sm font-medium\"></span> <span data-state class=\"text-sm text-muted-foreground\"></span><!-- The row carries the last line, because that is usually the\n\t\t\t\t     whole answer. This is the rest of it, from docker and from\n\t\t\t\t     each container, which is the difference between \"exited 127\"\n\t\t\t\t     and knowing why. -->")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -2062,7 +2062,7 @@ func runTemplates() templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "Log")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "Logs")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -2072,7 +2072,7 @@ func runTemplates() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "</div><p data-note class=\"pl-5 font-mono text-xs text-muted-foreground wrap-anywhere empty:hidden\"></p><pre data-output data-pane-key hidden class=\"mt-2 max-h-80 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-xs whitespace-pre-wrap select-text\"></pre></div></template>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "</div><p data-note class=\"pl-5 font-mono text-xs text-muted-foreground wrap-anywhere empty:hidden\"></p><div data-logs hidden class=\"mt-2\"><!-- What docker printed, then one tab per container. Docker goes\n\t\t\t\t     quiet the moment a container starts, which is when an\n\t\t\t\t     application that cannot start begins to say why. --><div role=\"tablist\" aria-label=\"Logs\" data-log-tabs hidden class=\"mb-2 flex gap-1 overflow-x-auto border-b border-rule\"></div><p data-log-state hidden class=\"mb-2 text-xs text-muted-foreground wrap-anywhere data-wrong:text-destructive-ink\"></p><pre data-output data-pane-key class=\"max-h-80 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-xs whitespace-pre-wrap select-text\"></pre></div></div></template><template data-tpl=\"log-tab\"><button type=\"button\" role=\"tab\" data-log-tab aria-selected=\"false\" class=\"flex shrink-0 cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-2 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-selected:border-primary aria-selected:text-foreground\"><span data-dot hidden class=\"size-1.5 rounded-full\"></span> <span data-name></span></button></template>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

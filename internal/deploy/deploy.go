@@ -173,6 +173,8 @@ type Runner struct {
 	passes   int
 	interval time.Duration
 	deadline time.Duration
+	// pace is the pause between two readings of a machine's containers.
+	pace time.Duration
 }
 
 func (r *Runner) prepare() {
@@ -193,6 +195,7 @@ func (r *Runner) prepare() {
 		r.passes = model.HealthPasses
 		r.interval = model.HealthInterval
 		r.deadline = model.HealthDeadline
+		r.pace = followEvery
 	})
 }
 
@@ -716,6 +719,7 @@ func (r *Runner) deployOne(ctx context.Context, run model.DeployRun, template mo
 	instance.Error = ""
 	instance.Health = ""
 	instance.Output = ""
+	instance.Containers = nil
 	r.save(instance)
 
 	// The login is read again rather than carried from the preflight: a machine
@@ -729,41 +733,62 @@ func (r *Runner) deployOne(ctx context.Context, run model.DeployRun, template mo
 	if err != nil {
 		return r.fail(instance, err.Error())
 	}
+	live := &row{runner: r, instance: instance}
+	follow, err := r.follow(login, template, func(containers []model.DeployContainer) {
+		live.set(func(i *model.DeployInstance) { i.Containers = containers })
+	})
+	if err != nil {
+		return r.fail(instance, err.Error())
+	}
+	defer follow.stop()
+	// broke is a failure once containers may have been started: what they last
+	// said is read again, and the reason names the ones in trouble. "Connection
+	// refused" is the symptom, and "app restarting after exit code 1" is why.
+	broke := func(reason string) bool {
+		follow.settle(ctx)
+		if wrong := troubles(instance.Containers); wrong != "" {
+			reason += ". " + wrong
+		}
+		return r.fail(instance, reason)
+	}
 	// Streamed into the row the page is already polling. A ten-minute pull that
 	// says nothing until it finishes is a progress bar with no progress in it —
 	// and the row is the right place for it rather than a live connection,
 	// because a deploy outlives the browser that started it.
-	result, err := r.run(ctx, login, command, func(sofar string) {
-		instance.Output = sofar
-		r.save(instance)
+	result, err := r.run(ctx, login, command, func(string) {
+		live.set(func(*model.DeployInstance) {})
 	}, func(sofar string) {
 		// Every chunk, not every second: this one goes to a channel, not to
 		// SQLite, and the whole point of it is that it is immediate.
-		r.publish(Frame{Kind: KindRun, RunID: run.ID, NodeID: instance.NodeID,
-			Status: instance.Status, Output: sofar})
+		live.say(sofar)
+		if startingContainers(sofar) {
+			follow.begin(ctx)
+		}
 	})
+	if startingContainers(result.Output) {
+		follow.begin(ctx)
+	}
 	if result.Fingerprint != "" {
 		if err := r.Store.PinFingerprint(instance.NodeID, result.Fingerprint); err != nil {
 			r.Log.Error("could not pin a host key", slog.Int64("node", instance.NodeID), slog.Any("err", err))
 		}
 	}
-	instance.Output = result.Output
+	live.say(result.Output)
 	if err != nil {
-		return r.fail(instance, err.Error())
+		return broke(err.Error())
 	}
 	if result.ExitCode != 0 {
 		// The exit code alone is a number to go and look up. What the machine
 		// actually said is the answer nine times out of ten — "no such image",
 		// "port is already allocated", "no docker compose on this machine" —
 		// so the row carries it and the pane below carries the rest.
-		return r.fail(instance, fmt.Sprintf("docker exited %d: %s", result.ExitCode, lastLine(result.Output)))
+		return broke(fmt.Sprintf("docker exited %d: %s", result.ExitCode, lastLine(result.Output)))
 	}
 
-	instance.Status = model.InstanceHealthCheck
-	r.save(instance)
+	live.set(func(i *model.DeployInstance) { i.Status = model.InstanceHealthCheck })
 	node, err := r.Store.Node(instance.NodeID)
 	if err != nil {
-		return r.fail(instance, err.Error())
+		return broke(err.Error())
 	}
 	network := ""
 	if template.ChecksVPC() {
@@ -773,18 +798,25 @@ func (r *Runner) deployOne(ctx context.Context, run model.DeployRun, template mo
 	}
 	target, err := r.healthTarget(ctx, network, template, node)
 	if err != nil {
-		return r.fail(instance, err.Error())
+		return broke(err.Error())
 	}
-	passed, summary := r.gate(ctx, target)
 	// Where it was asked goes with the answer: "connection refused" is half a
 	// sentence until it says of what.
-	if target != "" {
-		summary = target + ": " + summary
+	asked := func(answer string) string {
+		if target == "" {
+			return answer
+		}
+		return target + ": " + answer
 	}
-	instance.Health = summary
+	passed, summary := r.gate(ctx, target, func(answer string) {
+		live.set(func(i *model.DeployInstance) { i.Health = asked(answer) })
+	})
+	summary = asked(summary)
+	live.set(func(i *model.DeployInstance) { i.Health = summary })
 	if !passed {
-		return r.fail(instance, summary)
+		return broke(summary)
 	}
+	follow.stop()
 
 	// The one write that moves what this machine is running. After the gate,
 	// never before it: a tag that has not answered is not a tag to go back to.
@@ -795,6 +827,30 @@ func (r *Runner) deployOne(ctx context.Context, run model.DeployRun, template mo
 	instance.FinishedAt = time.Now().UTC()
 	r.save(instance)
 	return true
+}
+
+// row is one machine's record while two things write it: the deploy, and what
+// is reading the containers it started.
+type row struct {
+	mu       sync.Mutex
+	runner   *Runner
+	instance *model.DeployInstance
+}
+
+func (w *row) set(change func(*model.DeployInstance)) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	change(w.instance)
+	w.runner.save(w.instance)
+}
+
+// say is what docker has printed so far, told to whoever is watching and left
+// for the next save to store.
+func (w *row) say(output string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.instance.Output = output
+	w.runner.publish(frameOf(w.instance))
 }
 
 // healthTarget is where one machine's deploy is proved. For a template whose
@@ -831,8 +887,9 @@ func networkOf(group model.DeployGroup) string {
 // Three consecutive passes, five seconds apart, inside two minutes. Consecutive
 // because a process that has not fallen over yet passes once; a deadline
 // because a check that never resolves has to become a failure rather than a run
-// stuck in health_check forever.
-func (r *Runner) gate(ctx context.Context, target string) (bool, string) {
+// stuck in health_check forever. answered hears what each check said, because
+// two minutes of "checking its health" is a long time to be told nothing.
+func (r *Runner) gate(ctx context.Context, target string, answered func(string)) (bool, string) {
 	if target == "" {
 		// A machine guard has no address for cannot be proved, and a deploy
 		// that treated "cannot check" as "passed" would be a gate in name only.
@@ -849,11 +906,13 @@ func (r *Runner) gate(ctx context.Context, target string) (bool, string) {
 			if passes >= r.passes {
 				return true, fmt.Sprintf("%d checks passed in %s", passes, round(time.Since(started)))
 			}
+			answered(fmt.Sprintf("%d of %d checks passed", passes, r.passes))
 		} else {
 			// Back to zero. Two passes and a failure is not two-thirds of a
 			// healthy service.
 			passes = 0
 			last = checkReason(check)
+			answered("not healthy yet, " + last)
 		}
 		if !time.Now().Add(r.interval).Before(deadline) {
 			if last == "" {
@@ -959,8 +1018,7 @@ func (r *Runner) save(instance *model.DeployInstance) {
 	// connection when it hears it. Setting it per machine ended the stream at
 	// the first one to finish, so the second machine of a rolling deploy was
 	// never watched — the whole thing this exists for.
-	r.publish(Frame{Kind: KindRun, RunID: instance.RunID, NodeID: instance.NodeID,
-		Status: instance.Status, Output: instance.Output})
+	r.publish(frameOf(instance))
 	if err := r.Store.SetDeployInstance(*instance); err != nil {
 		r.Log.Error("could not record a deploy's progress",
 			slog.Int64("run", instance.RunID), slog.Int64("node", instance.NodeID), slog.Any("err", err))

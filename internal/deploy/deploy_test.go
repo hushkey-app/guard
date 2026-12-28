@@ -459,7 +459,7 @@ func TestHealthyMeansThreeInARow(t *testing.T) {
 	// passes and a failure is not two-thirds of a healthy service.
 	probe := &fakeProbe{answers: []bool{true, true, false, true, true, true}}
 	runner.Probe = probe
-	ok, summary := runner.gate(context.Background(), "http://box/health")
+	ok, summary := runner.gate(context.Background(), "http://box/health", func(string) {})
 	if !ok {
 		t.Fatalf("should have passed: %s", summary)
 	}
@@ -473,7 +473,7 @@ func TestAHealthCheckThatNeverResolvesIsAFailure(t *testing.T) {
 	runner.Probe = &fakeProbe{answers: []bool{false}}
 	// The deadline is what stops a run sitting in health_check forever. It is
 	// two minutes in the model; the test proves the shape, not the clock.
-	ok, summary := runner.gate(context.Background(), "http://box/health")
+	ok, summary := runner.gate(context.Background(), "http://box/health", func(string) {})
 	if ok {
 		t.Fatal("a service that never answered passed")
 	}
@@ -486,7 +486,7 @@ func TestAMachineWithNoAddressCannotPassAGate(t *testing.T) {
 	runner, _, _, _ := harness(t, 1)
 	// "Cannot check" is not "passed". A gate that treated it as one would be a
 	// gate in name only.
-	ok, summary := runner.gate(context.Background(), "")
+	ok, summary := runner.gate(context.Background(), "", func(string) {})
 	if ok {
 		t.Fatal("a machine with nowhere to check passed its health gate")
 	}

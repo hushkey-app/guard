@@ -924,6 +924,13 @@ the alert leaves through `internal/notify` like every other watcher's.
   (where, what, how, review), and the last one shows each machine's tag now
   beside the one it is about to get. Pressing **Deploy** on a group skips the
   first; rolling back and trying again open on the last.
+- **A machine's logs are tabs: docker's, then one per container**
+  (`internal/deploy/containers.go`). `compose up` goes quiet exactly when an
+  application that cannot start begins to say why, so every container of the
+  project is read every two seconds, on one held login, until the health check
+  settles. It is for reading: the gate is still the health check and nothing else.
+  `trouble` says what is wrong once, for the card, the failed row and the alert,
+  and no log line ever reaches the alert.
 - **Fifty runs per group, ten to a page, each folded to a line.** Trimmed when a group
   gains a run, which is the only moment it can have grown too long; an
   unfinished run is exempt, because a run still waiting for somebody must not
