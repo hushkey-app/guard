@@ -112,6 +112,7 @@ css:
 		'@source "../public/retention.js";' \
 		'@source "../public/cloud.js";' \
 		'@source "../public/networks.js";' \
+		'@source "../public/volumes.js";' \
 		'@source "../public/storage.js";' \
 		'@source "../public/members.js";' \
 		'@source "../public/alerts.js";' \

@@ -1,6 +1,7 @@
 // Package fleet reads the cloud accounts guard holds a key for: which machines
 // are in them, what those are called, which private networks they are on, the
-// address they hold in each, and the firewall group in front of them.
+// address they hold in each, the firewall group in front of them, and the
+// volumes attached to them.
 //
 // It exists because every page that wanted one of those asked the provider for
 // itself, once per machine, and then kept the answer for a minute: a machine
@@ -35,7 +36,7 @@ import (
 
 const (
 	// watchedEvery is the pace while somebody has a page open that shows any of
-	// this. Three requests per account each time, which is nowhere near a rate
+	// this. Four requests per account each time, which is nowhere near a rate
 	// limit and quick enough that a rename there is a rename here before
 	// anybody goes looking for why it is not.
 	watchedEvery = 20 * time.Second
@@ -70,6 +71,7 @@ type Source interface {
 	VPCs(ctx context.Context, apiKey string) ([]vultr.VPC, error)
 	FirewallGroups(ctx context.Context, apiKey string) ([]vultr.FirewallGroup, error)
 	InstanceVPCs(ctx context.Context, apiKey, instanceID string) (map[string]string, error)
+	Volumes(ctx context.Context, apiKey string) ([]vultr.Volume, error)
 }
 
 // Store is the half of the telemetry store this needs.
@@ -347,11 +349,13 @@ func (r *Reader) ask(ctx context.Context, account model.ProviderAccount, before 
 	var instances []vultr.Instance
 	var networks []vultr.VPC
 	var firewalls []vultr.FirewallGroup
-	var instancesErr, networksErr, firewallsErr error
+	var volumes []vultr.Volume
+	var instancesErr, networksErr, firewallsErr, volumesErr error
 	var wg sync.WaitGroup
 	wg.Go(func() { instances, instancesErr = r.Source.Instances(ctx, key) })
 	wg.Go(func() { networks, networksErr = r.Source.VPCs(ctx, key) })
 	wg.Go(func() { firewalls, firewallsErr = r.Source.FirewallGroups(ctx, key) })
+	wg.Go(func() { volumes, volumesErr = r.Source.Volumes(ctx, key) })
 	wg.Wait()
 	// The machines are the reading. Without them there is nothing to say about
 	// the rest.
@@ -365,10 +369,10 @@ func (r *Reader) ask(ctx context.Context, account model.ProviderAccount, before 
 		account: model.CloudAccount{
 			AccountID: account.ID, Name: account.Name, Provider: account.Provider, Read: true,
 			Networks: []model.CloudNetwork{}, Firewalls: []model.CloudFirewall{},
-			Instances: make([]model.CloudInstance, len(instances)),
+			Instances: make([]model.CloudInstance, len(instances)), Volumes: []model.CloudVolume{},
 		},
 	}
-	// Either list can be refused by itself, and the last one it gave is better
+	// Any of these can be refused by itself, and the last one it gave is better
 	// than none: a network does not lose its name because a request failed.
 	if networksErr != nil {
 		next.account.NetworksError = networksErr.Error()
@@ -391,6 +395,21 @@ func (r *Reader) ask(ctx context.Context, account model.ProviderAccount, before 
 	for _, group := range firewalls {
 		next.account.Firewalls = append(next.account.Firewalls, model.CloudFirewall{
 			ID: group.ID, Name: model.CloudName("Firewall group", group.Description, short(group.ID)), Rules: group.Rules,
+		})
+	}
+
+	if volumesErr != nil {
+		next.account.VolumesError = volumesErr.Error()
+		if before != nil {
+			next.account.Volumes = append(next.account.Volumes, before.account.Volumes...)
+		}
+	}
+	for _, volume := range volumes {
+		next.account.Volumes = append(next.account.Volumes, model.CloudVolume{
+			ID: volume.ID, Name: VolumeName(volume), Region: volume.Region,
+			SizeGB: volume.SizeGB, Kind: volume.Kind, Status: volume.Status,
+			MonthlyCost: volume.MonthlyCost, Bootable: volume.Bootable,
+			InstanceID: volume.InstanceID, InstanceName: volume.InstanceLabel,
 		})
 	}
 
@@ -508,6 +527,12 @@ func Name(instance vultr.Instance) string {
 		return name
 	}
 	return strings.TrimSpace(instance.Hostname)
+}
+
+// VolumeName is what guard calls a volume: what somebody named it, or enough of
+// its id to tell it from the next one.
+func VolumeName(volume vultr.Volume) string {
+	return model.CloudName("Volume", volume.Label, short(volume.ID))
 }
 
 // Put takes one instance somebody just read by itself, so that a machine added

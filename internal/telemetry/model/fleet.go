@@ -41,6 +41,10 @@ type NodeCloud struct {
 	PrivateIP string        `json:"private_ip,omitempty"`
 	Networks  []NodeNetwork `json:"networks,omitempty"`
 	Firewall  *NodeFirewall `json:"firewall,omitempty"`
+	// Volumes are the disks attached to it besides its own. VolumesError is why
+	// they could not be read, without which an empty list says "none".
+	Volumes      []CloudVolume `json:"volumes,omitempty"`
+	VolumesError string        `json:"volumes_error,omitempty"`
 
 	// Error is why the last read failed, and ReadAt when the last good one was.
 	// Both are empty while the reading is fresh: a time that moved every few
@@ -84,15 +88,17 @@ type CloudAccount struct {
 	Networks  []CloudNetwork  `json:"networks"`
 	Firewalls []CloudFirewall `json:"firewalls"`
 	Instances []CloudInstance `json:"instances"`
+	Volumes   []CloudVolume   `json:"volumes"`
 	// Error and ReadAt, the same bargain NodeCloud makes: set only when what is
 	// here is older than it should be.
 	Error  string     `json:"error,omitempty"`
 	ReadAt *time.Time `json:"read_at,omitempty"`
-	// NetworksError and FirewallsError are the two lists that can be refused on
-	// their own — a key may be allowed to see machines and not networks. The
-	// machines still know which network they are on by id.
+	// NetworksError, FirewallsError and VolumesError are the lists that can be
+	// refused on their own — a key may be allowed to see machines and not
+	// networks. The machines still know which network they are on by id.
 	NetworksError  string `json:"networks_error,omitempty"`
 	FirewallsError string `json:"firewalls_error,omitempty"`
+	VolumesError   string `json:"volumes_error,omitempty"`
 	// Unsure is a reading in which at least one machine's networks could not be
 	// asked about. Good enough to draw, not good enough to conclude from it that
 	// a machine has left one.
@@ -112,6 +118,23 @@ type CloudFirewall struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Rules int    `json:"rules"`
+}
+
+// CloudVolume is one block storage: a disk that is on one machine at a time, or
+// on none.
+type CloudVolume struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Region      string  `json:"region,omitempty"`
+	SizeGB      int     `json:"size_gb,omitempty"`
+	Kind        string  `json:"kind,omitempty"`
+	Status      string  `json:"status,omitempty"`
+	MonthlyCost float64 `json:"monthly_cost,omitempty"`
+	Bootable    bool    `json:"bootable,omitempty"`
+	// InstanceID is the instance it is on and InstanceName what the provider
+	// calls that one. Both empty when it is on none.
+	InstanceID   string `json:"instance_id,omitempty"`
+	InstanceName string `json:"instance_name,omitempty"`
 }
 
 // CloudInstance is one machine in an account, watched by guard or not.

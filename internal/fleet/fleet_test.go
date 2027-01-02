@@ -21,9 +21,10 @@ type provider struct {
 	instances []vultr.Instance
 	networks  []vultr.VPC
 	firewalls []vultr.FirewallGroup
+	volumes   []vultr.Volume
 	held      map[string]map[string]string
 
-	down, networksDown, firewallsDown, heldDown error
+	down, networksDown, firewallsDown, volumesDown, heldDown error
 
 	lists, asks int
 }
@@ -51,6 +52,15 @@ func (p *provider) FirewallGroups(context.Context, string) ([]vultr.FirewallGrou
 		return nil, p.firewallsDown
 	}
 	return slices.Clone(p.firewalls), p.down
+}
+
+func (p *provider) Volumes(context.Context, string) ([]vultr.Volume, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.volumesDown != nil {
+		return nil, p.volumesDown
+	}
+	return slices.Clone(p.volumes), p.down
 }
 
 func (p *provider) InstanceVPCs(_ context.Context, _, id string) (map[string]string, error) {
@@ -247,6 +257,42 @@ func TestNotKnowingIsNotTheSameAsLeaving(t *testing.T) {
 	reader.Pass(t.Context())
 	if one := reader.Cloud(linked("i-one")); one.PrivateIP != "10.1.96.9" || one.Networks != nil {
 		t.Fatalf("got %#v", one)
+	}
+}
+
+func TestTheVolumesOfAMachine(t *testing.T) {
+	source, told := account(), 0
+	source.volumes = []vultr.Volume{
+		{ID: "b0a1-spare", Region: "syd", SizeGB: 40},
+		{ID: "b-data", Label: "data", Region: "syd", SizeGB: 10, InstanceID: "i-one", InstanceLabel: "api-1"},
+	}
+	reader := New(source, &shelf{needed: true}, func() { told++ })
+	reader.Pass(t.Context())
+	data := model.CloudVolume{ID: "b-data", Name: "data", Region: "syd", SizeGB: 10, InstanceID: "i-one", InstanceName: "api-1"}
+	if one := reader.Cloud(linked("i-one")); !reflect.DeepEqual(one.Volumes, []model.CloudVolume{data}) {
+		t.Fatalf("got %#v", one.Volumes)
+	}
+	if two := reader.Cloud(linked("i-two")); two.Volumes != nil {
+		t.Fatalf("a machine with none has %#v", two.Volumes)
+	}
+	accounts, err := reader.Accounts(t.Context())
+	if err != nil || len(accounts[0].Volumes) != 2 || accounts[0].Volumes[0].Name != "Volume b0a1" {
+		t.Fatalf("got %#v, %v", accounts, err)
+	}
+
+	// Moved in the provider's console: on the other machine, and the page is told.
+	before := told
+	source.set(func() { source.volumes[1].InstanceID = "i-two" })
+	reader.Pass(t.Context())
+	if one, two := reader.Cloud(linked("i-one")), reader.Cloud(linked("i-two")); one.Volumes != nil || len(two.Volumes) != 1 || told != before+1 {
+		t.Fatalf("got %#v and %#v, told %d times", one.Volumes, two.Volumes, told-before)
+	}
+
+	// A list that was refused is not a machine with no volumes.
+	source.set(func() { source.volumesDown = errors.New("not allowed") })
+	reader.Pass(t.Context())
+	if two := reader.Cloud(linked("i-two")); len(two.Volumes) != 1 || two.VolumesError != "not allowed" || two.PublicIP == "" {
+		t.Fatalf("got %#v", two)
 	}
 }
 

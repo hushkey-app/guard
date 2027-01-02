@@ -67,6 +67,12 @@ func (r *Reader) Cloud(node model.Node) *model.NodeCloud {
 		out.Networks = append(out.Networks, now.network(attachment))
 	}
 	out.Firewall = now.firewall(instance.FirewallID)
+	out.VolumesError = now.account.VolumesError
+	for _, volume := range now.account.Volumes {
+		if volume.InstanceID == instance.ID {
+			out.Volumes = append(out.Volumes, volume)
+		}
+	}
 	return out
 }
 
@@ -209,6 +215,9 @@ func (r *Reader) whole(id int64, account model.ProviderAccount, watched []teleme
 	}
 	if out.Firewalls == nil {
 		out.Firewalls = []model.CloudFirewall{}
+	}
+	if out.Volumes == nil {
+		out.Volumes = []model.CloudVolume{}
 	}
 	// Copied, because the reading is shared and this one is being written on.
 	out.Instances = append([]model.CloudInstance{}, now.account.Instances...)

@@ -8,11 +8,13 @@
 // here is the two things only an open card shows — the month's transfer and the
 // snapshots — and what is done from here is the switch, a snapshot and the link.
 //
-// The networks sheet, which is an account whole, is networks.js.
+// The networks sheet, which is an account whole, is networks.js, and a machine's
+// volumes are volumes.js.
 import { adminHeaders, el, muted, qs, qsa, relativeTime, request } from "./core.js";
 import { ensure, forget, get as stored } from "./store.js";
 import { adopt, ask } from "./cluster.js";
 import { attachMenu } from "./sheet.js";
+import { fillVolumes } from "./volumes.js";
 import { askText, closeWizard, openWizard, submitLabel, wizard } from "./wizard.js";
 
 // The month's transfer of one machine, and when it was read. Kept per node so a
@@ -204,6 +206,7 @@ export function fillCloudCard(item, node, open) {
   if (!open) return;
 
   fillTransfer(item, node);
+  fillVolumes(item, node);
   const shown = openSnapshots.has(node.id);
   qs("[data-cloud-snapshots]", item).hidden = !shown;
   qs("[data-cloud-snapshots-toggle]", item)?.setAttribute("aria-expanded", shown ? "true" : "false");

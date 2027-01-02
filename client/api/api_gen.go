@@ -114,6 +114,12 @@ func (c *Client) Assistant(ctx context.Context) (model.Assistant, error) {
 	return api.Call[model.Assistant](ctx, c.Transport, api.GET, "/api/assistant", nil, nil)
 }
 
+// AttachMachineVolume calls POST /api/cluster/provider/attach.
+func (c *Client) AttachMachineVolume(ctx context.Context, body provider.VolumeRequest) error {
+	_, err := api.Call[api.None](ctx, c.Transport, api.POST, "/api/cluster/provider/attach", nil, body)
+	return err
+}
+
 // BackupSummary calls GET /api/backup.
 func (c *Client) BackupSummary(ctx context.Context) (model.BackupSummary, error) {
 	return api.Call[model.BackupSummary](ctx, c.Transport, api.GET, "/api/backup", nil, nil)
@@ -336,6 +342,12 @@ func (c *Client) DeployRuns(ctx context.Context, query runs.Query) (runs.Page, e
 // DeployTemplates calls GET /api/deploy/templates.
 func (c *Client) DeployTemplates(ctx context.Context) ([]model.DeployTemplate, error) {
 	return api.Call[[]model.DeployTemplate](ctx, c.Transport, api.GET, "/api/deploy/templates", nil, nil)
+}
+
+// DetachMachineVolume calls POST /api/cluster/provider/detach.
+func (c *Client) DetachMachineVolume(ctx context.Context, body provider.VolumeRequest) error {
+	_, err := api.Call[api.None](ctx, c.Transport, api.POST, "/api/cluster/provider/detach", nil, body)
+	return err
 }
 
 // DisconnectAssistant calls DELETE /api/assistant.
