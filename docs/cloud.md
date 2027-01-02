@@ -10,7 +10,7 @@ One key, three surfaces:
 | | |
 |---|---|
 | **Registries** | `/registries` — the container registries the account owns, their repositories and tags |
-| **Machines** | `/cluster` — the instance behind a declared machine: power, plan, transfer, snapshots |
+| **Machines** | `/cluster` — the instance behind a declared machine: power, plan, transfer, volumes, snapshots |
 | **Storage** | `/storage` — object storage subscriptions and buckets, their endpoints and their S3 keys |
 
 It is one credential at the provider, so it is typed once, proved once and
@@ -109,8 +109,8 @@ says and none of the machine's own figures.
 ## The reading
 
 `internal/fleet` reads each account that has a machines' half, once for everybody:
-the instances, the private networks, the firewall groups, and each machine's
-address on each network. Three requests an account, and one more per machine only
+the instances, the private networks, the firewall groups, the volumes, and each
+machine's address on each network. Four requests an account, and one more per machine only
 when Vultr's list leaves out an address on a second network. Every twenty seconds
 while a page that shows any of it is open, every four for a minute and a half
 after something was changed from here, every five minutes otherwise.
@@ -145,6 +145,39 @@ nothing in front of that machine. Guard shows the groups and changes none.
 Nothing here destroys an instance. That is a thing to do in the provider's own
 console, deliberately, once.
 
+### Volumes
+
+Block storage made in the provider's console is put on a machine and taken off it
+from the machine's card, or from `/cluster/{id}`. Making a volume, growing one and
+deleting one stay in the console: an attach and a detach lose nothing that is on
+the disk, and the other three either start a bill or end somebody's data.
+
+**Attach volume** lists every volume the account has. One that cannot go on this
+machine is listed with the reason: it is on another machine, in another region, or
+not ready. Nothing moves a volume in one press. It is detached where it is, which
+asks, and then attached where it should be.
+
+- **The machine is not restarted**, for either. Vultr restarts it unless told
+  `live: true`, and guard always says so.
+- **Guard stops at the provider.** The disk appears on the machine, and formatting
+  and mounting it happen there, by whoever knows whether there is something on it.
+- **Detach asks for the volume's name to be typed.** Guard does not check whether
+  the disk is mounted, and pulling out one that is loses what had not been written
+  yet. Stop what uses it and unmount it first. What is on the volume stays on it,
+  and so does the bill.
+- **A detach is checked against the machine it was pressed on.** The provider's own
+  call takes a volume and no machine, so guard reads the volume first and refuses
+  when it is on a different one. Otherwise a list a minute old could take a disk
+  off somebody else's machine, or off a locked one.
+
+The row says "attaching…" until the reading above says the volume is there, which
+is a few seconds after the provider has answered.
+
+| | |
+|---|---|
+| `POST /api/cluster/provider/attach` | a machine and a volume. Admin, refused on a locked machine |
+| `POST /api/cluster/provider/detach` | the same |
+
 ### Snapshots and who they belong to
 
 Vultr's snapshot object carries a description and **no instance**, so "the
@@ -168,8 +201,8 @@ The same three the stored commands keep, for the same reasons:
   a rollback at one that is not on the row.
 - **The lock is enforced in the store.** A locked machine still answers reads —
   it is still a machine somebody wants the power state of — and refuses
-  everything that changes anything: restore, snapshot deletion, and the link
-  itself. Locking says this machine's dangerous half is finished being
+  everything that changes anything: restore, snapshot deletion, volumes, and the
+  link itself. Locking says this machine's dangerous half is finished being
   configured, and a link is a new way to act on it.
 - **Everything that changes anything is `admin`, and logged.** Node, instance,
   action, outcome. "Who power-cycled the database box" is a question asked after

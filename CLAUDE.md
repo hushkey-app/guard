@@ -67,6 +67,7 @@ client/public/registries.js   the registries drill
 client/public/retention.js    a registry's clean-up: the wizard, the review, how it is going
 client/public/changes.js      which counters moved, and when it is safe to redraw
 client/public/networks.js     the Networks sheet: every machine at the provider, by private network
+client/public/volumes.js      a machine's block storage: what is on it, the attach sheet, the detach
 client/public/cloud.js        the cloud accounts, the machine link, the provider strip
 client/public/storage.js      the object storage page
 client/public/secrets.js      the secrets page: environments, pairs, keys, .env import
@@ -500,7 +501,7 @@ The rules mirror the SSH passwords:
   two methods are reached from one `admin` endpoint each, both of which log.
 - **One reader for the machines at the provider** (`internal/fleet`), at a pace set
   by whether anybody is looking: names, power, addresses, private networks,
-  firewall groups. In memory, never stored. Out of it `Store.SyncFleet` writes the
+  firewall groups, volumes. In memory, never stored. Out of it `Store.SyncFleet` writes the
   two things that are guard's: what a linked machine is called, and who is in a
   deploy group that is a network. **A read that failed changes neither** — a list
   the provider refused is not an empty one.
@@ -511,6 +512,10 @@ The rules mirror the SSH passwords:
   instance is read from the link through `Store.ProviderTargetFor`, which also
   applies the lock — so a locked machine reads and refuses to change, and no
   handler can forget to ask.
+- **A volume is attached and detached, never made, grown or deleted**, and always
+  with `live: true`, because the provider restarts the machine without it. Its
+  detach names a volume and no machine, so guard reads the volume first and refuses
+  one that is not on the machine that was pressed. Mounting is the machine's.
 - **Deleting a tag deletes the manifest behind it** — the registry API has no
   other delete — so every tag sharing the digest goes with it. The dashboard
   says so before confirming; repository deletes require typing the name.

@@ -107,6 +107,8 @@ func FsApiRoutes() []api.Route {
 		api.At(api.PUT, "/api/cluster/monitors", e12.Save),
 		api.At(api.DELETE, "/api/cluster/monitors/{id}", e12.Delete),
 		api.At(api.GET, "/api/cluster/provider", e13.Instance),
+		api.At(api.POST, "/api/cluster/provider/attach", e13.AttachVolume),
+		api.At(api.POST, "/api/cluster/provider/detach", e13.DetachVolume),
 		api.At(api.POST, "/api/cluster/provider/import", e13.Import),
 		api.At(api.PUT, "/api/cluster/provider/link", e13.Link),
 		api.At(api.POST, "/api/cluster/provider/power", e13.Power),

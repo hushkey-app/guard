@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +26,10 @@ import (
 type vultrAccount struct {
 	mu     sync.Mutex
 	labels map[string]string
+	// volumes is which instance each one is on, and moved every attach and
+	// detach that was asked for.
+	volumes map[string]string
+	moved   []string
 }
 
 func (v *vultrAccount) rename(id, label string) {
@@ -48,6 +53,10 @@ func (v *vultrAccount) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	answer := map[string]any{}
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/v2/blocks"); ok {
+		v.blocks(w, r, strings.TrimPrefix(rest, "/"))
+		return
+	}
 	switch r.URL.Path {
 	case "/v2/instances":
 		answer["instances"] = []any{v.instance("i-1"), v.instance("i-2"), v.instance("i-3")}
@@ -64,6 +73,123 @@ func (v *vultrAccount) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer["instance"] = v.instance(id)
 	}
 	json.NewEncoder(w).Encode(answer) //nolint:errcheck
+}
+
+func (v *vultrAccount) blocks(w http.ResponseWriter, r *http.Request, rest string) {
+	block := func(id string) map[string]any {
+		return map[string]any{"id": id, "label": id, "region": "syd", "size_gb": 10, "status": "active",
+			"attached_to_instance": v.volumes[id], "attached_to_instance_label": v.labels[v.volumes[id]]}
+	}
+	id, verb, _ := strings.Cut(rest, "/")
+	if id == "" {
+		list := []any{}
+		for _, id := range slices.Sorted(maps.Keys(v.volumes)) {
+			list = append(list, block(id))
+		}
+		json.NewEncoder(w).Encode(map[string]any{"blocks": list}) //nolint:errcheck
+		return
+	}
+	if _, ok := v.volumes[id]; !ok {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if verb == "" {
+		json.NewEncoder(w).Encode(map[string]any{"block": block(id)}) //nolint:errcheck
+		return
+	}
+	var body struct {
+		Instance string `json:"instance_id"`
+	}
+	json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck
+	v.volumes[id] = body.Instance
+	v.moved = append(v.moved, verb+" "+id)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// A volume is moved by naming a machine guard watches, and only ever off the one
+// that was named: the provider's own detach takes a volume and asks nothing.
+func TestAVolumeOnAMachine(t *testing.T) {
+	p := peopled(t)
+	console := &vultrAccount{
+		labels:  map[string]string{"i-1": "api-1", "i-2": "api-2", "i-3": "loner"},
+		volumes: map[string]string{"data": "", "theirs": "i-3"},
+	}
+	provider := httptest.NewServer(console)
+	t.Cleanup(provider.Close)
+	real := apicloud.Client
+	apicloud.Client = vultr.NewFor(provider.URL, provider.Client())
+	reader := fleet.New(apicloud.Client, p.store, nil)
+	apifleet.Use(reader)
+	t.Cleanup(func() { apicloud.Client = real; apifleet.Use(nil) })
+
+	key := "key"
+	account, err := p.store.SaveProviderAccount(model.ProviderAccount{Name: "ours", Provider: model.ProviderVultr, APIKey: &key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.store.SaveMember(model.Member{Email: "ben@example.com", Role: model.RoleMember}); err != nil {
+		t.Fatal(err)
+	}
+	ana, ben := p.signedIn("ana@example.com"), p.signedIn("ben@example.com")
+	watch := func(instance string) model.Node {
+		t.Helper()
+		var node model.Node
+		body := fmt.Sprintf(`{"account_id":%d,"instance_id":%q}`, account.ID, instance)
+		if code, said := p.as(ana, http.MethodPost, "/api/cluster/provider/import", body, &node); code >= 300 {
+			t.Fatalf("watch %s: %d %s", instance, code, said)
+		}
+		return node
+	}
+	one, two := watch("i-1"), watch("i-2")
+	press := func(who, verb string, node model.Node, volume string) (int, string) {
+		return p.as(who, http.MethodPost, "/api/cluster/provider/"+verb, fmt.Sprintf(`{"node_id":%d,"volume_id":%q}`, node.ID, volume), nil)
+	}
+	refused := func(what string, want int, words string, code int, said string) {
+		t.Helper()
+		if code != want || !strings.Contains(said, words) {
+			t.Errorf("%s: %d %s, want %d saying %q", what, code, said, want, words)
+		}
+	}
+
+	code, said := press(ben, "attach", one, "data")
+	refused("a member attaching", http.StatusForbidden, "", code, said)
+	code, said = press(ana, "attach", one, "theirs")
+	refused("a volume on another machine", http.StatusBadRequest, "theirs is attached to loner", code, said)
+	code, said = press(ana, "attach", one, "gone")
+	refused("a volume that is not there", http.StatusNotFound, "", code, said)
+	if code, said := press(ana, "attach", one, "data"); code >= 300 {
+		t.Fatalf("attach: %d %s", code, said)
+	}
+	code, said = press(ana, "attach", one, "data")
+	refused("attached twice", http.StatusBadRequest, "already attached", code, said)
+	reader.Watch()
+	reader.Pass(t.Context())
+	var node model.Node
+	if code, _ := p.as(ben, http.MethodGet, fmt.Sprintf("/api/cluster/%d", one.ID), "", &node); code != http.StatusOK ||
+		len(node.Cloud.Volumes) != 1 || node.Cloud.Volumes[0].Name != "data" {
+		t.Fatalf("%d %+v", code, node.Cloud)
+	}
+
+	code, said = press(ana, "detach", two, "data")
+	refused("taken off a machine it is not on", http.StatusBadRequest, "not attached to this machine", code, said)
+	one.Locked = true
+	if _, err := p.store.SaveNode(one); err != nil {
+		t.Fatal(err)
+	}
+	code, said = press(ana, "detach", one, "data")
+	refused("taken off a locked machine", http.StatusBadRequest, "locked", code, said)
+	code, said = press(ana, "attach", one, "data")
+	refused("put on a locked machine", http.StatusBadRequest, "locked", code, said)
+	if got := strings.Join(console.moved, ","); got != "attach data" {
+		t.Fatalf("the provider was asked for %q", got)
+	}
+	if code, said := press(ana, "attach", two, "data"); code != http.StatusBadRequest {
+		t.Fatalf("taken from a locked machine by attaching elsewhere: %d %s", code, said)
+	}
+	console.volumes["data"] = "i-2"
+	if code, said := press(ana, "detach", two, "data"); code >= 300 || console.volumes["data"] != "" {
+		t.Fatalf("detach: %d %s", code, said)
+	}
 }
 
 func TestAMachineFromTheCloudAccount(t *testing.T) {
